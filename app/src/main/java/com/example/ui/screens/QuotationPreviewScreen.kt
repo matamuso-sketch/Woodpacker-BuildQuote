@@ -432,7 +432,7 @@ private fun A4DocumentPaper(
                         BusinessLogoThumbnail(logoPath = settings.logoPath, size = 48.dp)
                         Column {
                             Text(
-                                text = settings.businessName.ifBlank { "Quotation Manager" },
+                                text = settings.businessName.ifBlank { "Woodpaker BuildQuote" },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = SlateTimberDeep
@@ -721,7 +721,7 @@ private fun A4DocumentPaper(
 
                 // Footer
                 Text(
-                    text = "Thank you for your business — ${settings.businessName.ifBlank { "Quotation Manager" }}",
+                    text = "Thank you for your business — ${settings.businessName.ifBlank { "Woodpaker BuildQuote" }}",
                     fontSize = 9.sp,
                     color = SlateTextMuted,
                     textAlign = TextAlign.Center,

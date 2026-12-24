@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -64,6 +65,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -71,6 +74,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.util.QuotationDocumentGenerator
+import com.example.util.ShareHelper
+import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BusinessSettingsEntity
@@ -104,9 +110,12 @@ fun QuotationsListScreen(
     onDuplicateQuotation: (QuotationWithItems) -> Unit,
     onDeleteQuotation: (QuotationWithItems) -> Unit,
     onUpdateStatus: (Long, QuotationStatus) -> Unit,
+    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingDelete by remember { mutableStateOf<QuotationWithItems?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -232,6 +241,17 @@ fun QuotationsListScreen(
                         onOpenPreview = { onOpenPreview(qwi.quotation.id) },
                         onEdit = { onEditQuotation(qwi.quotation.id) },
                         onDuplicate = { onDuplicateQuotation(qwi) },
+                        onSharePdfWhatsApp = {
+                            scope.launch {
+                                try {
+                                    val pdf = QuotationDocumentGenerator.generatePdfToCache(context, qwi, settings)
+                                    val msg = ShareHelper.shareFile(context, pdf, "application/pdf", qwi, preferWhatsApp = true)
+                                    onMessage(msg)
+                                } catch (_: Exception) {
+                                    onMessage("Could not generate PDF")
+                                }
+                            }
+                        },
                         onRequestDelete = { pendingDelete = qwi },
                         onUpdateStatus = { status -> onUpdateStatus(qwi.quotation.id, status) }
                     )
@@ -282,7 +302,7 @@ private fun DashboardHeaderCard(
                     BusinessLogoThumbnail(logoPath = settings.logoPath, size = 46.dp)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = settings.businessName.ifBlank { "Quotation Manager" },
+                            text = settings.businessName.ifBlank { "Woodpaker BuildQuote" },
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                             maxLines = 1,
@@ -373,6 +393,7 @@ private fun QuotationListCard(
     onOpenPreview: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
+    onSharePdfWhatsApp: () -> Unit,
     onRequestDelete: () -> Unit,
     onUpdateStatus: (QuotationStatus) -> Unit
 ) {
@@ -430,6 +451,11 @@ private fun QuotationListCard(
                             text = { Text("Edit") },
                             leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                             onClick = { menuExpanded = false; onEdit() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share PDF (WhatsApp)") },
+                            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                            onClick = { menuExpanded = false; onSharePdfWhatsApp() }
                         )
                         DropdownMenuItem(
                             text = { Text("Duplicate") },
@@ -594,7 +620,7 @@ private fun EmptyQuotesCard(
                 text = if (isFiltered) {
                     "Try a different customer name, Q-number, or status filter."
                 } else {
-                    "Preloaded with Zimbabwe building material prices — create a clean USD A4 quote in seconds and share via WhatsApp."
+                    "Create, save and share professional quotations for carpentry, roofing, ceiling, building materials and coffins."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

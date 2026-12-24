@@ -86,7 +86,7 @@ data class PriceListItemEntity(
 @Entity(tableName = "business_settings")
 data class BusinessSettingsEntity(
     @PrimaryKey val id: Int = 1,
-    val businessName: String = "Zimbabwe Timber & Building",
+    val businessName: String = "Woodpaker BuildQuote",
     val phone: String = "",
     val address: String = "Harare, Zimbabwe",
     val logoPath: String? = null,

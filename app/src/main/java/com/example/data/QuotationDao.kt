@@ -91,6 +91,9 @@ interface QuotationDao {
     @Query("SELECT COUNT(*) FROM price_list_items")
     suspend fun priceListCount(): Int
 
+    @Query("SELECT EXISTS(SELECT 1 FROM price_list_items WHERE LOWER(name) = LOWER(:name))")
+    suspend fun priceItemExistsByName(name: String): Boolean
+
     // Business settings
     @Query("SELECT * FROM business_settings WHERE id = 1")
     fun observeSettings(): Flow<BusinessSettingsEntity?>

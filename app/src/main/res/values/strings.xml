@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Quotation Manager</string>
+    <string name="app_name">Woodpaker BuildQuote</string>
     <string name="nav_quotes">Quotes</string>
     <string name="nav_prices">Price List</string>
     <string name="nav_settings">Settings</string>
@@ -14,7 +14,7 @@
     <string name="action_share_pdf">Share PDF</string>
     <string name="action_share_whatsapp">WhatsApp</string>
     <string name="empty_quotes_title">Ready for your first quote</string>
-    <string name="empty_quotes_subtitle">Build clean USD quotations with saved Zimbabwe building material prices and share straight to WhatsApp.</string>
+    <string name="empty_quotes_subtitle">Create, save and share professional quotations for carpentry, roofing, ceiling, building materials and coffins.</string>
     <string name="search_quotes_hint">Search customer or Q-number…</string>
     <string name="search_prices_hint">Search saved materials…</string>
 </resources>

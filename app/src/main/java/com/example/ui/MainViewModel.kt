@@ -510,7 +510,7 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
             val current = repository.getSettingsOnce()
             repository.saveSettings(
                 current.copy(
-                    businessName = businessName.trim().ifBlank { "Quotation Manager" },
+                    businessName = businessName.trim().ifBlank { "Woodpaker BuildQuote" },
                     phone = phone.trim(),
                     address = address.trim(),
                     defaultValidityDays = defaultValidityDays.coerceIn(1, 365),

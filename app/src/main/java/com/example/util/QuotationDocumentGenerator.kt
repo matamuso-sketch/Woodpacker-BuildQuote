@@ -278,7 +278,7 @@ object QuotationDocumentGenerator {
             textSize = 15f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val bizNameText = settings.businessName.ifBlank { "Quotation Manager" }
+        val bizNameText = settings.businessName.ifBlank { "Woodpaker BuildQuote" }
         val bizNameLayout = StaticLayout.Builder.obtain(bizNameText, 0, bizNameText.length, bizNamePaint, 230)
             .setMaxLines(2)
             .build()
@@ -624,7 +624,7 @@ object QuotationDocumentGenerator {
             textSize = 7.8f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText("Thank you for your business — ${settings.businessName.ifBlank { "Quotation Manager" }}", MARGIN, footerY, footPaint)
+        canvas.drawText("Thank you for your business — ${settings.businessName.ifBlank { "Woodpaker BuildQuote" }}", MARGIN, footerY, footPaint)
         footPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("Page $pageNumber", A4_WIDTH - MARGIN, footerY, footPaint)
     }

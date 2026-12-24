@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Quotation Manager"
+rootProject.name = "Woodpaker BuildQuote"
 
 include(":app")

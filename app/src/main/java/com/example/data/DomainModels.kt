@@ -56,6 +56,7 @@ object QuotationConstants {
         PriceListItemEntity(name = "Fascia boards (3.6m)", category = "Fascia Boards", unit = "board", defaultPrice = 14.0, isPreloaded = true),
         PriceListItemEntity(name = "Ceiling boards (1.2×2.4m)", category = "Ceiling", unit = "board", defaultPrice = 9.5, isPreloaded = true),
         PriceListItemEntity(name = "Ceiling cornice (3.0m)", category = "Ceiling", unit = "each", defaultPrice = 3.2, isPreloaded = true),
+        PriceListItemEntity(name = "Custom carpentry design", category = "Carpentry", unit = "each", defaultPrice = 85.0, isPreloaded = true),
         PriceListItemEntity(name = "Brandering (38×38mm)", category = "Carpentry", unit = "metre", defaultPrice = 1.2, isPreloaded = true),
         PriceListItemEntity(name = "Timber rafters (38×114mm)", category = "Carpentry", unit = "metre", defaultPrice = 2.8, isPreloaded = true),
         PriceListItemEntity(name = "Standard wooden coffin", category = "Coffins", unit = "each", defaultPrice = 160.0, isPreloaded = true),

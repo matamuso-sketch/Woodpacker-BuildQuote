@@ -22,11 +22,24 @@ class QuotationRepository(
     }
 
     suspend fun ensureSeeded() {
-        if (dao.getSettingsOnce() == null) {
+        val existingSettings = dao.getSettingsOnce()
+        if (existingSettings == null) {
             dao.upsertSettings(BusinessSettingsEntity())
+        } else if (existingSettings.businessName == "Zimbabwe Timber & Building") {
+            dao.upsertSettings(existingSettings.copy(businessName = "Woodpaker BuildQuote"))
         }
         if (dao.priceListCount() == 0) {
             dao.insertPriceItems(QuotationConstants.preloadedPriceList())
+        } else if (!dao.priceItemExistsByName("Custom carpentry design")) {
+            dao.insertPriceItem(
+                PriceListItemEntity(
+                    name = "Custom carpentry design",
+                    category = "Carpentry",
+                    unit = "each",
+                    defaultPrice = 85.0,
+                    isPreloaded = true
+                )
+            )
         }
     }
 

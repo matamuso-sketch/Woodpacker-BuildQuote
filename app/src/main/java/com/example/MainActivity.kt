@@ -158,7 +158,8 @@ private fun QuotationManagerApp(viewModel: MainViewModel) {
                                     onDeleteQuotation = { qwi ->
                                         viewModel.deleteQuotation(qwi.quotation.id, qwi.quotation.quoteNumber)
                                     },
-                                    onUpdateStatus = viewModel::updateQuotationStatus
+                                    onUpdateStatus = viewModel::updateQuotationStatus,
+                                    onMessage = viewModel::emitMessage
                                 )
 
                                 MainTab.PRICE_LIST -> PriceListScreen(

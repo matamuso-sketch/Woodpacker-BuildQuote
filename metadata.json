@@ -1,6 +1,6 @@
 {
-  "name": "Quotation Manager",
-  "description": "Offline-first USD quotation manager for building materials, roofing, and carpentry businesses in Zimbabwe with saved price lists, A4 preview, PDF export, and WhatsApp sharing.",
+  "name": "Woodpaker BuildQuote",
+  "description": "Create, save and share professional quotations for carpentry, roofing, ceiling, building materials and coffins.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
