@@ -1,6 +1,6 @@
 {
-  "name": "Woodpaker BuildQuote",
-  "description": "Create, save and share professional quotations for carpentry, roofing, ceiling, building materials and coffins.",
+  "name": "Wood Packer Build Quote",
+  "description": "Create, save and share professional USD quotations for carpentry, roofing, ceiling, building materials and coffins. Offline-first with cloud sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

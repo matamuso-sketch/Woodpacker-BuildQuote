@@ -13,7 +13,6 @@ import android.net.Uri
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import com.example.R
 import com.example.data.BusinessSettingsEntity
 import com.example.data.QuotationStatus
 import com.example.data.QuotationWithItems
@@ -29,14 +28,15 @@ object QuotationDocumentGenerator {
     private const val MARGIN = 36f
     private const val CONTENT_WIDTH = A4_WIDTH - (MARGIN * 2f)
 
-    // Color palette matching Timber & Terracotta Workshop
-    private val COLOR_SLATE = Color.parseColor("#1E293B")
-    private val COLOR_SLATE_DARK = Color.parseColor("#0F172A")
-    private val COLOR_MUTED = Color.parseColor("#64748B")
-    private val COLOR_TERRACOTTA = Color.parseColor("#B45309")
-    private val COLOR_ROW_ALT = Color.parseColor("#F8F6F1")
-    private val COLOR_CARD_BG = Color.parseColor("#F5F2EB")
-    private val COLOR_BORDER = Color.parseColor("#DDD7CB")
+    // Color palette matching Forest Green, Wood Brown, Cream
+    private val COLOR_PRIMARY = Color.parseColor("#0E3B26")
+    private val COLOR_PRIMARY_DARK = Color.parseColor("#062819")
+    private val COLOR_MUTED = Color.parseColor("#5E5A50")
+    private val COLOR_WOOD = Color.parseColor("#8B4513")
+    private val COLOR_ROW_ALT = Color.parseColor("#F7F0E2")
+    private val COLOR_CARD_BG = Color.parseColor("#F2E9D6")
+    private val COLOR_BORDER = Color.parseColor("#D9CCB2")
+    private val COLOR_CREAM = Color.parseColor("#FAF4E6")
     private val COLOR_WHITE = Color.WHITE
 
     suspend fun generatePdfToCache(
@@ -84,7 +84,7 @@ object QuotationDocumentGenerator {
         canvas.scale(scale, scale)
         canvas.drawColor(COLOR_WHITE)
 
-        val logo = loadLogoBitmap(context, settings.logoPath)
+        val logo = loadLogoBitmap(settings.logoPath)
         drawFullSinglePage(canvas, estimatedHeight, quotation, settings, logo)
         logo?.recycle()
 
@@ -105,7 +105,7 @@ object QuotationDocumentGenerator {
         outputStream: java.io.OutputStream
     ) {
         val pdfDocument = PdfDocument()
-        val logo = loadLogoBitmap(context, settings.logoPath)
+        val logo = loadLogoBitmap(settings.logoPath)
         val items = quotation.sortedItems
 
         val pageInfoFirst = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, 1).create()
@@ -143,7 +143,7 @@ object QuotationDocumentGenerator {
                     drawTopBar(canvas)
                     y = 32f
                     val contPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = COLOR_SLATE
+                        color = COLOR_PRIMARY
                         textSize = 10f
                         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                     }
@@ -235,9 +235,9 @@ object QuotationDocumentGenerator {
     }
 
     private fun drawTopBar(canvas: Canvas) {
-        val slatePaint = Paint().apply { color = COLOR_SLATE }
-        canvas.drawRect(0f, 0f, A4_WIDTH.toFloat(), 10f, slatePaint)
-        val accentPaint = Paint().apply { color = COLOR_TERRACOTTA }
+        val primaryPaint = Paint().apply { color = COLOR_PRIMARY }
+        canvas.drawRect(0f, 0f, A4_WIDTH.toFloat(), 10f, primaryPaint)
+        val accentPaint = Paint().apply { color = COLOR_WOOD }
         canvas.drawRect(0f, 10f, A4_WIDTH * 0.36f, 14f, accentPaint)
     }
 
@@ -249,13 +249,13 @@ object QuotationDocumentGenerator {
     ): Float {
         drawTopBar(canvas)
         val q = quotation.quotation
+        val userBusinessName = settings.businessName.trim().ifBlank { "My Business" }
 
-        // Business logo on left
-        var textStartX = MARGIN
+        // User's own business logo or initials monogram (NEVER Wood Packer logo)
+        val logoSize = 48f
         val topY = 34f
+        val dst = RectF(MARGIN, topY, MARGIN + logoSize, topY + logoSize)
         if (logo != null) {
-            val logoSize = 48f
-            val dst = RectF(MARGIN, topY, MARGIN + logoSize, topY + logoSize)
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_BORDER
                 style = Paint.Style.STROKE
@@ -269,17 +269,33 @@ object QuotationDocumentGenerator {
             canvas.clipPath(clipPath)
             drawBitmapCenterCrop(canvas, logo, dst)
             canvas.restore()
-            textStartX = MARGIN + logoSize + 12f
+        } else {
+            val monogramBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_WOOD }
+            canvas.drawRoundRect(dst, 8f, 8f, monogramBg)
+            val initials = userBusinessName
+                .split(Regex("\\s+"))
+                .filter { it.isNotBlank() }
+                .take(2)
+                .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                .joinToString("")
+                .ifBlank { "MB" }
+            val initPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CREAM
+                textSize = 18f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            canvas.drawText(initials, dst.centerX(), dst.centerY() + 6.5f, initPaint)
         }
+        val textStartX = MARGIN + logoSize + 12f
 
-        // Business name & contact
+        // User Business name & contact details
         val bizNamePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE_DARK
+            color = COLOR_PRIMARY_DARK
             textSize = 15f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val bizNameText = settings.businessName.ifBlank { "Woodpaker BuildQuote" }
-        val bizNameLayout = StaticLayout.Builder.obtain(bizNameText, 0, bizNameText.length, bizNamePaint, 230)
+        val bizNameLayout = StaticLayout.Builder.obtain(userBusinessName, 0, userBusinessName.length, bizNamePaint, 230)
             .setMaxLines(2)
             .build()
         canvas.save()
@@ -289,22 +305,30 @@ object QuotationDocumentGenerator {
 
         val contactPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_MUTED
-            textSize = 9f
+            textSize = 8.8f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        var contactY = topY + bizNameLayout.height + 4f
+        var contactY = topY + bizNameLayout.height + 3f
+        if (settings.ownerName.isNotBlank()) {
+            canvas.drawText(settings.ownerName, textStartX, contactY + 7f, contactPaint)
+            contactY += 11f
+        }
         if (settings.phone.isNotBlank()) {
             canvas.drawText("Tel: ${settings.phone}", textStartX, contactY + 7f, contactPaint)
-            contactY += 12f
+            contactY += 11f
+        }
+        if (settings.email.isNotBlank()) {
+            canvas.drawText(settings.email, textStartX, contactY + 7f, contactPaint)
+            contactY += 11f
         }
         if (settings.address.isNotBlank()) {
             canvas.drawText(settings.address, textStartX, contactY + 7f, contactPaint)
-            contactY += 12f
+            contactY += 11f
         }
 
         // Right-aligned QUOTATION heading & metadata
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE
+            color = COLOR_PRIMARY
             textSize = 21f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -313,7 +337,7 @@ object QuotationDocumentGenerator {
         canvas.drawText("QUOTATION", A4_WIDTH - MARGIN, topY + 18f, titlePaint)
 
         val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TERRACOTTA
+            color = COLOR_WOOD
             textSize = 12f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
@@ -363,10 +387,10 @@ object QuotationDocumentGenerator {
         canvas.drawRoundRect(boxRect, 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_CARD_BG })
 
         val accentBar = RectF(MARGIN, boxTop, MARGIN + 4f, boxTop + boxHeight)
-        canvas.drawRoundRect(accentBar, 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_TERRACOTTA })
+        canvas.drawRoundRect(accentBar, 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_WOOD })
 
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TERRACOTTA
+            color = COLOR_WOOD
             textSize = 7.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.08f
@@ -374,7 +398,7 @@ object QuotationDocumentGenerator {
         canvas.drawText("PREPARED FOR", MARGIN + 14f, boxTop + 15f, labelPaint)
 
         val custNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE_DARK
+            color = COLOR_PRIMARY_DARK
             textSize = 12f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
@@ -396,12 +420,12 @@ object QuotationDocumentGenerator {
 
         // Currency badge on right of customer box
         val currPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE
+            color = COLOR_PRIMARY
             textSize = 8.5f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("CURRENCY: USD", A4_WIDTH - MARGIN - 14f, boxTop + 16f, currPaint)
+        canvas.drawText("CURRENCY: ${settings.currency.ifBlank { "USD" }}", A4_WIDTH - MARGIN - 14f, boxTop + 16f, currPaint)
 
         return boxTop + boxHeight + 16f
     }
@@ -409,7 +433,7 @@ object QuotationDocumentGenerator {
     private fun drawTableHeader(canvas: Canvas, topY: Float): Float {
         val h = 24f
         val rect = RectF(MARGIN, topY, A4_WIDTH - MARGIN, topY + h)
-        canvas.drawRect(rect, Paint().apply { color = COLOR_SLATE })
+        canvas.drawRect(rect, Paint().apply { color = COLOR_PRIMARY })
 
         val hdrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_WHITE
@@ -462,7 +486,7 @@ object QuotationDocumentGenerator {
         canvas.drawText("${index + 1}", MARGIN + 8f, topY + 15f, numPaint)
 
         val descPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE_DARK
+            color = COLOR_PRIMARY_DARK
             textSize = 9.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
@@ -483,7 +507,7 @@ object QuotationDocumentGenerator {
         }
 
         val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE_DARK
+            color = COLOR_PRIMARY_DARK
             textSize = 8.8f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             textAlign = Paint.Align.RIGHT
@@ -532,7 +556,7 @@ object QuotationDocumentGenerator {
 
         // Left side: Notes & Terms
         val notesLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TERRACOTTA
+            color = COLOR_WOOD
             textSize = 7.8f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.08f
@@ -563,7 +587,7 @@ object QuotationDocumentGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_SLATE_DARK
+            color = COLOR_PRIMARY_DARK
             textSize = 9.5f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
@@ -577,9 +601,9 @@ object QuotationDocumentGenerator {
         // Discount
         if (q.discountAmount > 0.0) {
             canvas.drawText("Discount", rightBoxLeft + 10f, ty + 10f, labelPaint)
-            valuePaint.color = Color.parseColor("#B91C1C")
+            valuePaint.color = Color.parseColor("#C81E1E")
             canvas.drawText("-${Formatters.money(q.discountAmount)}", A4_WIDTH - MARGIN - 10f, ty + 10f, valuePaint)
-            valuePaint.color = COLOR_SLATE_DARK
+            valuePaint.color = COLOR_PRIMARY_DARK
             ty += 20f
         }
 
@@ -588,12 +612,12 @@ object QuotationDocumentGenerator {
         canvas.drawText(Formatters.money(q.transportCost), A4_WIDTH - MARGIN - 10f, ty + 10f, valuePaint)
         ty += 22f
 
-        // Grand total dark banner
+        // Grand total Forest Green banner
         val totalRect = RectF(rightBoxLeft, ty, A4_WIDTH - MARGIN, ty + 34f)
-        canvas.drawRoundRect(totalRect, 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_SLATE })
+        canvas.drawRoundRect(totalRect, 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_PRIMARY })
 
         val totalLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E2E8F0")
+            color = Color.parseColor("#D1FAE5")
             textSize = 8.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             letterSpacing = 0.06f
@@ -619,22 +643,32 @@ object QuotationDocumentGenerator {
             color = COLOR_BORDER
             strokeWidth = 0.6f
         })
+        val userBiz = settings.businessName.trim().ifBlank { "My Business" }
         val footPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_MUTED
-            textSize = 7.8f
+            textSize = 7.4f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        canvas.drawText("Thank you for your business — ${settings.businessName.ifBlank { "Woodpaker BuildQuote" }}", MARGIN, footerY, footPaint)
+        canvas.drawText("Thank you for your business — $userBiz", MARGIN, footerY, footPaint)
+
+        val brandFootPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#8B8578")
+            textSize = 6.8f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText("Made with Wood Packer Build Quote", A4_WIDTH / 2f, footerY + 12f, brandFootPaint)
+
         footPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("Page $pageNumber", A4_WIDTH - MARGIN, footerY, footPaint)
     }
 
-    private fun loadLogoBitmap(context: Context, logoPath: String?): Bitmap? {
+    private fun loadLogoBitmap(logoPath: String?): Bitmap? {
         return try {
             if (!logoPath.isNullOrBlank() && File(logoPath).exists()) {
                 BitmapFactory.decodeFile(logoPath)
             } else {
-                BitmapFactory.decodeResource(context.resources, R.drawable.img_workshop_logo_1798140020706)
+                null
             }
         } catch (_: Exception) {
             null

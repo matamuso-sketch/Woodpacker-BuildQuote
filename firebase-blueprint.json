@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "BusinessProfile": {
+      "title": "BusinessProfile",
+      "description": "Private business identity and quotation defaults belonging to a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "businessName": { "type": "string", "description": "User's own business name shown on quotations and PDFs." },
+        "ownerName": { "type": "string", "description": "Owner full name." },
+        "phone": { "type": "string", "description": "Business phone or WhatsApp number." },
+        "email": { "type": "string", "description": "Business email address." },
+        "address": { "type": "string", "description": "Business address or town." },
+        "currency": { "type": "string", "description": "ISO currency code, USD default." },
+        "defaultValidityDays": { "type": "number", "description": "Default quote validity in days (1-365)." },
+        "defaultTerms": { "type": "string", "description": "Default payment terms and notes." },
+        "nextQuoteSeq": { "type": "number", "description": "Next auto-increment sequence number for Q-001." },
+        "profileCompleted": { "type": "boolean", "description": "Whether initial business setup is finished." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on update." }
+      },
+      "required": ["userId", "businessName", "currency", "defaultValidityDays", "defaultTerms", "nextQuoteSeq", "profileCompleted", "createdAt", "updatedAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "A customer quotation belonging strictly to one user with bounded line items.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "quoteNumber": { "type": "string", "description": "Formatted quotation number such as Q-001." },
+        "issueDateMillis": { "type": "number", "description": "Issue date epoch milliseconds." },
+        "validUntilMillis": { "type": "number", "description": "Valid until epoch milliseconds." },
+        "customerName": { "type": "string", "description": "Customer or company name." },
+        "customerPhone": { "type": "string", "description": "Customer phone or WhatsApp number." },
+        "customerAddress": { "type": "string", "description": "Customer address or site location." },
+        "status": { "type": "string", "enum": ["DRAFT", "SENT", "ACCEPTED", "REJECTED"] },
+        "discountAmount": { "type": "number", "description": "Flat USD discount." },
+        "transportCost": { "type": "number", "description": "USD transport/delivery charge." },
+        "notesAndTerms": { "type": "string", "description": "Quotation-specific notes and terms." },
+        "items": { "type": "array", "description": "Bounded array of line item maps (max 100)." },
+        "localUpdatedAtMillis": { "type": "number", "description": "Client last-edit timestamp for conflict resolution." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on update." }
+      },
+      "required": ["userId", "quoteNumber", "issueDateMillis", "validUntilMillis", "customerName", "status", "discountAmount", "transportCost", "items", "localUpdatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "PriceListItem": {
+      "title": "PriceListItem",
+      "description": "Reusable saved material/service item and USD unit price owned by one user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "name": { "type": "string", "description": "Item name." },
+        "category": { "type": "string", "description": "Material category." },
+        "unit": { "type": "string", "description": "Unit of measure." },
+        "defaultPrice": { "type": "number", "description": "Default USD unit price." },
+        "preloaded": { "type": "boolean", "description": "Whether seeded from default catalog." },
+        "localUpdatedAtMillis": { "type": "number", "description": "Client last-edit timestamp." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "name", "category", "unit", "defaultPrice", "preloaded", "localUpdatedAtMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/business/{docId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "Per-user private business profile (docId='profile')."
+    },
+    "/users/{userId}/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Per-user private quotations with bounded embedded line items."
+    },
+    "/users/{userId}/priceList/{itemId}": {
+      "schema": { "$ref": "#/entities/PriceListItem" },
+      "description": "Per-user private saved price list items."
+    }
+  }
+}

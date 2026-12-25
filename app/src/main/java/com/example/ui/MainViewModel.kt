@@ -12,6 +12,8 @@ import com.example.data.QuotationItemEntity
 import com.example.data.QuotationRepository
 import com.example.data.QuotationStatus
 import com.example.data.QuotationWithItems
+import com.example.data.SyncState
+import com.example.util.NetworkMonitor
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,6 +49,7 @@ data class QuoteListSummary(
 data class EditorUiState(
     val isLoaded: Boolean = false,
     val quotationId: Long = 0L,
+    val remoteId: String = "",
     val quoteNumber: String = "Q-001",
     val issueDateMillis: Long = System.currentTimeMillis(),
     val validUntilMillis: Long = System.currentTimeMillis() + 14 * 86_400_000L,
@@ -75,7 +79,13 @@ data class EditorUiState(
         get() = quotationId != 0L
 }
 
-class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
+class MainViewModel(
+    private val repository: QuotationRepository,
+    private val networkMonitor: NetworkMonitor,
+    val ownerUid: String,
+    val isGuestMode: Boolean,
+    val userEmail: String
+) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(MainTab.QUOTES)
     val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
@@ -88,6 +98,19 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
     val canNavigateBack: StateFlow<Boolean> = _backStack
         .combine(_selectedTab) { stack, _ -> stack.size > 1 }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    // Network & Sync state
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
+
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
+    val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
+
+    val pendingSyncCount: StateFlow<Int> = repository.observePendingSyncCount(ownerUid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    // Flag to avoid flashing CreateBusinessScreen before initial Room seeding completes
+    private val _isInitialized = MutableStateFlow(false)
+    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
     // Search & Filters
     private val _quoteSearchQuery = MutableStateFlow("")
@@ -102,12 +125,15 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
     private val _selectedPriceCategory = MutableStateFlow<String?>(null)
     val selectedPriceCategory: StateFlow<String?> = _selectedPriceCategory.asStateFlow()
 
-    // Reactive DB streams
-    val allQuotations: StateFlow<List<QuotationWithItems>> = repository.allQuotations
+    // Reactive owner-scoped DB streams
+    private val ownerQuotationsFlow = repository.observeQuotations(ownerUid)
+    private val ownerPriceListFlow = repository.observePriceList(ownerUid)
+
+    val allQuotations: StateFlow<List<QuotationWithItems>> = ownerQuotationsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredQuotations: StateFlow<List<QuotationWithItems>> = combine(
-        repository.allQuotations,
+        ownerQuotationsFlow,
         _quoteSearchQuery,
         _selectedStatusFilter
     ) { quotes, query, statusFilter ->
@@ -123,7 +149,7 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val summary: StateFlow<QuoteListSummary> = repository.allQuotations
+    val summary: StateFlow<QuoteListSummary> = ownerQuotationsFlow
         .combine(_selectedStatusFilter) { quotes, _ ->
             QuoteListSummary(
                 totalCount = quotes.size,
@@ -136,11 +162,11 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuoteListSummary())
 
-    val priceList: StateFlow<List<PriceListItemEntity>> = repository.priceList
+    val priceList: StateFlow<List<PriceListItemEntity>> = ownerPriceListFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredPriceList: StateFlow<List<PriceListItemEntity>> = combine(
-        repository.priceList,
+        ownerPriceListFlow,
         _priceSearchQuery,
         _selectedPriceCategory
     ) { list, query, category ->
@@ -155,18 +181,81 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val settings: StateFlow<BusinessSettingsEntity> = repository.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BusinessSettingsEntity())
+    private val _hasSettingsEmission = MutableStateFlow(false)
+    val settings: StateFlow<BusinessSettingsEntity> = repository.observeSettings(ownerUid)
+        .onEach { _hasSettingsEmission.value = true }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            BusinessSettingsEntity(ownerUid = ownerUid, email = userEmail)
+        )
+
+    val isReady: StateFlow<Boolean> = combine(_isInitialized, _hasSettingsEmission) { init, loaded ->
+        init && loaded
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _editorState = MutableStateFlow(EditorUiState())
     val editorState: StateFlow<EditorUiState> = _editorState.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
         viewModelScope.launch {
-            repository.ensureSeeded()
+            repository.ensureSeededForOwner(ownerUid)
+            if (!isGuestMode) {
+                val imported = repository.importGuestDataIntoAccount(ownerUid)
+                if (imported > 0) {
+                    emitMessage("Imported $imported offline guest record${if (imported == 1) "" else "s"} to your account")
+                }
+            }
+            _isInitialized.value = true
+            if (!isGuestMode && networkMonitor.isOnline.value) {
+                syncNow(silent = true)
+            }
+        }
+
+        // Automatically sync in background whenever connectivity returns
+        if (!isGuestMode) {
+            viewModelScope.launch {
+                networkMonitor.isOnline
+                    .collect { online ->
+                        if (online && _isInitialized.value) {
+                            syncNow(silent = true)
+                        }
+                    }
+            }
+        }
+    }
+
+    fun syncNow(silent: Boolean = false) {
+        if (isGuestMode) {
+            if (!silent) emitMessage("Sign in with Google to sync to the cloud")
+            return
+        }
+        if (!networkMonitor.isOnline.value) {
+            if (!silent) emitMessage("Offline — saved safely on phone")
+            return
+        }
+        viewModelScope.launch {
+            _syncState.value = SyncState.Syncing
+            val result = repository.syncManager.syncUserData(ownerUid)
+            result.fold(
+                onSuccess = {
+                    _syncState.value = SyncState.Synced(System.currentTimeMillis())
+                    if (!silent) emitMessage("Online - synced")
+                },
+                onFailure = { e ->
+                    _syncState.value = SyncState.Error(e.localizedMessage ?: "Sync failed")
+                    if (!silent) emitMessage("Saved on phone — sync will retry when online")
+                }
+            )
+        }
+    }
+
+    private fun triggerBackgroundSync() {
+        if (!isGuestMode && networkMonitor.isOnline.value) {
+            syncNow(silent = true)
         }
     }
 
@@ -183,13 +272,14 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
 
     fun openNewQuotation() {
         viewModelScope.launch {
-            val s = repository.getSettingsOnce()
+            val s = repository.getSettingsOnce(ownerUid)
             val now = System.currentTimeMillis()
             val validUntil = now + s.defaultValidityDays.coerceAtLeast(1) * 86_400_000L
-            val nextNumber = repository.generateNextQuoteNumber()
+            val nextNumber = repository.generateNextQuoteNumber(ownerUid)
             _editorState.value = EditorUiState(
                 isLoaded = true,
                 quotationId = 0L,
+                remoteId = "",
                 quoteNumber = nextNumber,
                 issueDateMillis = now,
                 validUntilMillis = validUntil,
@@ -208,7 +298,7 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
 
     fun openEditQuotation(quotationId: Long) {
         viewModelScope.launch {
-            val qwi = repository.getQuotationById(quotationId)
+            val qwi = repository.getQuotationById(ownerUid, quotationId)
             if (qwi == null) {
                 emitMessage("Quotation not found")
                 return@launch
@@ -217,6 +307,7 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
             _editorState.value = EditorUiState(
                 isLoaded = true,
                 quotationId = q.id,
+                remoteId = q.remoteId,
                 quoteNumber = q.quoteNumber,
                 issueDateMillis = q.issueDateMillis,
                 validUntilMillis = q.validUntilMillis,
@@ -235,7 +326,6 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
 
     fun openPreview(quotationId: Long) {
         _backStack.update { stack ->
-            // Avoid stacking duplicate previews
             if (stack.lastOrNull() == AppScreen.Preview(quotationId)) stack
             else stack + AppScreen.Preview(quotationId)
         }
@@ -261,26 +351,29 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
     // Quote actions
     fun updateQuotationStatus(id: Long, status: QuotationStatus) {
         viewModelScope.launch {
-            repository.updateStatus(id, status)
+            repository.updateStatus(ownerUid, id, status)
             emitMessage("Marked as ${status.label}")
+            triggerBackgroundSync()
         }
     }
 
     fun duplicateQuotation(quotation: QuotationWithItems) {
         viewModelScope.launch {
-            val newId = repository.duplicateQuotation(quotation)
+            val newId = repository.duplicateQuotation(ownerUid, quotation)
             emitMessage("Duplicated ${quotation.quotation.quoteNumber}")
+            triggerBackgroundSync()
             openEditQuotation(newId)
         }
     }
 
     fun deleteQuotation(id: Long, quoteNumber: String, returnToTabs: Boolean = false) {
         viewModelScope.launch {
-            repository.deleteQuotation(id)
+            repository.deleteQuotation(ownerUid, id)
             emitMessage("Deleted $quoteNumber")
             if (returnToTabs) {
                 _backStack.value = listOf(AppScreen.Tabs)
             }
+            triggerBackgroundSync()
         }
     }
 
@@ -359,7 +452,9 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         if (saveToPriceList) {
             viewModelScope.launch {
                 repository.savePriceItem(
+                    ownerUid,
                     PriceListItemEntity(
+                        ownerUid = ownerUid,
                         name = cleanDesc,
                         category = category,
                         unit = unit,
@@ -368,6 +463,7 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
                     )
                 )
                 emitMessage("Saved \"$cleanDesc\" to Price List")
+                triggerBackgroundSync()
             }
         }
     }
@@ -419,7 +515,10 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         }
     }
 
-    fun saveCurrentQuotation(openPreviewAfter: Boolean = false) {
+    fun saveCurrentQuotation(
+        openPreviewAfter: Boolean = false,
+        onSaved: (() -> Unit)? = null
+    ) {
         val state = _editorState.value
         if (state.customerName.trim().isEmpty()) {
             _editorState.update { it.copy(customerNameError = "Enter customer name") }
@@ -429,6 +528,8 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         viewModelScope.launch {
             val entity = QuotationEntity(
                 id = state.quotationId,
+                ownerUid = ownerUid,
+                remoteId = state.remoteId,
                 quoteNumber = state.quoteNumber,
                 issueDateMillis = state.issueDateMillis,
                 validUntilMillis = state.validUntilMillis,
@@ -440,41 +541,52 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
                 transportCost = state.transportValue,
                 notesAndTerms = state.notesAndTerms.trim()
             )
-            val savedId = repository.saveQuotation(entity, state.items)
+            val savedId = repository.saveQuotation(ownerUid, entity, state.items)
             _editorState.update { it.copy(quotationId = savedId) }
-            emitMessage("Saved ${state.quoteNumber}")
+            emitMessage(
+                if (!isGuestMode && networkMonitor.isOnline.value) {
+                    "Saved ${state.quoteNumber}"
+                } else {
+                    "Saved ${state.quoteNumber} on phone"
+                }
+            )
             if (openPreviewAfter) {
                 _backStack.value = listOf(AppScreen.Tabs, AppScreen.Preview(savedId))
             } else {
                 _backStack.value = listOf(AppScreen.Tabs)
             }
+            triggerBackgroundSync()
+            onSaved?.invoke()
         }
     }
 
     // Price List CRUD
     fun savePriceListItem(item: PriceListItemEntity) {
         viewModelScope.launch {
-            repository.savePriceItem(item)
+            repository.savePriceItem(ownerUid, item)
             emitMessage(if (item.id == 0L) "Added ${item.name}" else "Updated ${item.name}")
+            triggerBackgroundSync()
         }
     }
 
     fun deletePriceListItem(item: PriceListItemEntity) {
         viewModelScope.launch {
-            repository.deletePriceItem(item)
+            repository.deletePriceItem(ownerUid, item)
             emitMessage("Removed ${item.name}")
+            triggerBackgroundSync()
         }
     }
 
     fun startQuoteWithPriceItem(item: PriceListItemEntity) {
         viewModelScope.launch {
-            val s = repository.getSettingsOnce()
+            val s = repository.getSettingsOnce(ownerUid)
             val now = System.currentTimeMillis()
             val validUntil = now + s.defaultValidityDays.coerceAtLeast(1) * 86_400_000L
-            val nextNumber = repository.generateNextQuoteNumber()
+            val nextNumber = repository.generateNextQuoteNumber(ownerUid)
             _editorState.value = EditorUiState(
                 isLoaded = true,
                 quotationId = 0L,
+                remoteId = "",
                 quoteNumber = nextNumber,
                 issueDateMillis = now,
                 validUntilMillis = validUntil,
@@ -498,36 +610,78 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         }
     }
 
-    // Settings
+    // Business profile onboarding & Settings
+    fun completeBusinessSetup(
+        businessName: String,
+        ownerName: String,
+        phone: String,
+        email: String,
+        address: String
+    ) {
+        val cleanName = businessName.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            val current = repository.getSettingsOnce(ownerUid)
+            repository.saveSettings(
+                ownerUid,
+                current.copy(
+                    businessName = cleanName,
+                    ownerName = ownerName.trim(),
+                    phone = phone.trim(),
+                    email = email.trim(),
+                    address = address.trim(),
+                    currency = "USD",
+                    profileCompleted = true
+                )
+            )
+            emitMessage("Business profile created")
+            triggerBackgroundSync()
+        }
+    }
+
     fun saveBusinessSettings(
         businessName: String,
+        ownerName: String,
         phone: String,
+        email: String,
         address: String,
         defaultValidityDays: Int,
         defaultTerms: String
     ) {
+        val cleanName = businessName.trim()
+        if (cleanName.isEmpty()) {
+            emitMessage("Business name cannot be empty")
+            return
+        }
         viewModelScope.launch {
-            val current = repository.getSettingsOnce()
+            val current = repository.getSettingsOnce(ownerUid)
             repository.saveSettings(
+                ownerUid,
                 current.copy(
-                    businessName = businessName.trim().ifBlank { "Woodpaker BuildQuote" },
+                    businessName = cleanName,
+                    ownerName = ownerName.trim(),
                     phone = phone.trim(),
+                    email = email.trim(),
                     address = address.trim(),
+                    currency = "USD",
                     defaultValidityDays = defaultValidityDays.coerceIn(1, 365),
-                    defaultTerms = defaultTerms.trim().ifBlank { QuotationConstants.DEFAULT_TERMS }
+                    defaultTerms = defaultTerms.trim().ifBlank { QuotationConstants.DEFAULT_TERMS },
+                    profileCompleted = true
                 )
             )
-            emitMessage("Business settings saved")
+            emitMessage("Business profile saved")
+            triggerBackgroundSync()
         }
     }
 
     fun updateBusinessLogo(uri: Uri) {
         viewModelScope.launch {
-            val savedPath = repository.persistLogoFromUri(uri)
+            val savedPath = repository.persistLogoFromUri(ownerUid, uri)
             if (savedPath != null) {
-                val current = repository.getSettingsOnce()
-                repository.saveSettings(current.copy(logoPath = savedPath))
+                val current = repository.getSettingsOnce(ownerUid)
+                repository.saveSettings(ownerUid, current.copy(logoPath = savedPath))
                 emitMessage("Business logo updated")
+                triggerBackgroundSync()
             } else {
                 emitMessage("Could not load selected image")
             }
@@ -536,10 +690,11 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
 
     fun removeBusinessLogo() {
         viewModelScope.launch {
-            val current = repository.getSettingsOnce()
+            val current = repository.getSettingsOnce(ownerUid)
             repository.removeLogoFile(current.logoPath)
-            repository.saveSettings(current.copy(logoPath = null))
-            emitMessage("Logo reset to default emblem")
+            repository.saveSettings(ownerUid, current.copy(logoPath = null))
+            emitMessage("Logo removed")
+            triggerBackgroundSync()
         }
     }
 
@@ -563,10 +718,16 @@ class MainViewModel(private val repository: QuotationRepository) : ViewModel() {
         else String.format(java.util.Locale.US, "%.2f", value)
     }
 
-    class Factory(private val repository: QuotationRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: QuotationRepository,
+        private val networkMonitor: NetworkMonitor,
+        private val ownerUid: String,
+        private val isGuestMode: Boolean,
+        private val userEmail: String
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository) as T
+            return MainViewModel(repository, networkMonitor, ownerUid, isGuestMode, userEmail) as T
         }
     }
 }

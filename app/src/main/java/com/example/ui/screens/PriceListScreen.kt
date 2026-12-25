@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.PriceListItemEntity
 import com.example.data.QuotationConstants
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.MadeWithWoodPackerFooter
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.MonoAmountMedium
@@ -217,6 +218,17 @@ fun PriceListScreen(
                         onDelete = { pendingDelete = item },
                         onUseInQuote = { onUseInQuote(item) }
                     )
+                }
+            }
+
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MadeWithWoodPackerFooter()
                 }
             }
         }

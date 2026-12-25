@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,12 +20,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Carpenter
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Roofing
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,24 +51,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.data.QuotationStatus
+import com.example.data.SyncState
 import com.example.ui.theme.BrickRed
 import com.example.ui.theme.BrickRedBg
 import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.CobaltBlueBg
 import com.example.ui.theme.DraftSlateBg
 import com.example.ui.theme.DraftSlateText
+import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.MonoQuoteNumber
 import com.example.ui.theme.SavannahGreenBg
 import com.example.ui.theme.SavannahGreenText
+import com.example.ui.theme.WarmCream
+import com.example.ui.theme.WoodBrown
 import java.io.File
 
 @Composable
@@ -96,8 +102,8 @@ fun QuoteNumberBadge(quoteNumber: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f))
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f))
     ) {
         Text(
             text = quoteNumber,
@@ -201,36 +207,133 @@ fun StatusPickerPill(
     }
 }
 
+/**
+ * Displays strictly the USER'S OWN uploaded business logo or a clean monogram
+ * built from their business name initials — NEVER the Wood Packer app logo.
+ */
 @Composable
 fun BusinessLogoThumbnail(
     logoPath: String?,
+    businessName: String = "",
     size: Dp = 48.dp,
     modifier: Modifier = Modifier
 ) {
     val fileModel = remember(logoPath) {
         if (!logoPath.isNullOrBlank()) File(logoPath).takeIf { it.exists() } else null
     }
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_workshop_logo_1798140020706)
-    } else {
-        null
+    val initials = remember(businessName) {
+        businessName.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(2)
+            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+            .joinToString("")
+            .ifBlank { "MB" }
     }
+
     Surface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = if (fileModel != null) Color.White else WoodBrown,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        AsyncImage(
-            model = fileModel ?: R.drawable.img_workshop_logo_1798140020706,
-            contentDescription = "Business logo",
-            placeholder = previewPainter,
-            error = previewPainter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size)
-        )
+        if (fileModel != null) {
+            AsyncImage(
+                model = fileModel,
+                contentDescription = "Business logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(WoodBrown),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = initials,
+                    color = WarmCream,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size.value * 0.34f).sp
+                )
+            }
+        }
     }
 }
+
+@Composable
+fun SyncStatusPill(
+    isOnline: Boolean,
+    isGuestMode: Boolean,
+    syncState: SyncState,
+    pendingCount: Int,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val (bg, fg, icon, text) = when {
+        !isOnline || isGuestMode -> SyncPillStyle(
+            bg = Color(0xFF3A2610),
+            fg = Color(0xFFFDE68A),
+            icon = Icons.Outlined.WifiOff,
+            label = if (isGuestMode) "Offline - saved on phone" else "Offline - saved on phone"
+        )
+        syncState is SyncState.Syncing -> SyncPillStyle(
+            bg = Color(0xFF143C29),
+            fg = Color(0xFFBBF7D0),
+            icon = Icons.Outlined.CloudSync,
+            label = "Syncing…"
+        )
+        pendingCount > 0 -> SyncPillStyle(
+            bg = Color(0xFF3A2610),
+            fg = Color(0xFFFDE68A),
+            icon = Icons.Outlined.CloudSync,
+            label = "Pending sync ($pendingCount)"
+        )
+        else -> SyncPillStyle(
+            bg = Color(0xFF143C29),
+            fg = Color(0xFF86EFAC),
+            icon = Icons.Outlined.CloudDone,
+            label = "Online - synced"
+        )
+    }
+
+    Surface(
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        ),
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.25f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = fg,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private data class SyncPillStyle(
+    val bg: Color,
+    val fg: Color,
+    val icon: ImageVector,
+    val label: String
+)
 
 @Composable
 fun ConfirmDeleteDialog(
@@ -298,3 +401,4 @@ fun SectionHeader(
         }
     }
 }
+

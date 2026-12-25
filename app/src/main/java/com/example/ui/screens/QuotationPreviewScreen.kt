@@ -72,6 +72,7 @@ import com.example.data.QuotationStatus
 import com.example.data.QuotationWithItems
 import com.example.ui.components.BusinessLogoThumbnail
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.MadeWithWoodPackerFooter
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.StatusPickerPill
 import com.example.ui.theme.BrickRed
@@ -100,6 +101,7 @@ fun QuotationPreviewScreen(
     onDuplicate: (QuotationWithItems) -> Unit,
     onDelete: (QuotationWithItems) -> Unit,
     onUpdateStatus: (Long, QuotationStatus) -> Unit,
+    onAfterShareOrDownload: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -121,6 +123,7 @@ fun QuotationPreviewScreen(
                 val ok = QuotationDocumentGenerator.generatePdfToUri(context, uri, qwi, settings)
                 isBusy = false
                 onMessage(if (ok) "PDF saved successfully" else "Could not save PDF")
+                if (ok) onAfterShareOrDownload()
             }
         }
     }
@@ -276,8 +279,16 @@ fun QuotationPreviewScreen(
                                                 isBusy = true
                                                 try {
                                                     val imgFile = QuotationDocumentGenerator.generateImageToCache(context, quotation, settings)
-                                                    val statusMsg = ShareHelper.shareFile(context, imgFile, "image/png", quotation, preferWhatsApp = true)
+                                                    val statusMsg = ShareHelper.shareFile(
+                                                        context = context,
+                                                        file = imgFile,
+                                                        mimeType = "image/png",
+                                                        quotation = quotation,
+                                                        preferWhatsApp = true,
+                                                        businessName = settings.businessName
+                                                    )
                                                     onMessage(statusMsg)
+                                                    onAfterShareOrDownload()
                                                 } catch (_: Exception) {
                                                     onMessage("Could not generate image")
                                                 } finally {
@@ -295,8 +306,16 @@ fun QuotationPreviewScreen(
                                                 isBusy = true
                                                 try {
                                                     val pdfFile = QuotationDocumentGenerator.generatePdfToCache(context, quotation, settings)
-                                                    val statusMsg = ShareHelper.shareFile(context, pdfFile, "application/pdf", quotation, preferWhatsApp = true)
+                                                    val statusMsg = ShareHelper.shareFile(
+                                                        context = context,
+                                                        file = pdfFile,
+                                                        mimeType = "application/pdf",
+                                                        quotation = quotation,
+                                                        preferWhatsApp = true,
+                                                        businessName = settings.businessName
+                                                    )
                                                     onMessage(statusMsg)
+                                                    onAfterShareOrDownload()
                                                 } catch (_: Exception) {
                                                     onMessage("Could not generate PDF")
                                                 } finally {
@@ -315,7 +334,15 @@ fun QuotationPreviewScreen(
                                                 isBusy = true
                                                 try {
                                                     val pdfFile = QuotationDocumentGenerator.generatePdfToCache(context, quotation, settings)
-                                                    ShareHelper.shareFile(context, pdfFile, "application/pdf", quotation, preferWhatsApp = false)
+                                                    ShareHelper.shareFile(
+                                                        context = context,
+                                                        file = pdfFile,
+                                                        mimeType = "application/pdf",
+                                                        quotation = quotation,
+                                                        preferWhatsApp = false,
+                                                        businessName = settings.businessName
+                                                    )
+                                                    onAfterShareOrDownload()
                                                 } catch (_: Exception) {
                                                     onMessage("Could not share PDF")
                                                 } finally {
@@ -429,18 +456,36 @@ private fun A4DocumentPaper(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        BusinessLogoThumbnail(logoPath = settings.logoPath, size = 48.dp)
+                        BusinessLogoThumbnail(
+                            logoPath = settings.logoPath,
+                            businessName = settings.businessName,
+                            size = 48.dp
+                        )
                         Column {
                             Text(
-                                text = settings.businessName.ifBlank { "Woodpaker BuildQuote" },
+                                text = settings.businessName.ifBlank { "My Business" },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = SlateTimberDeep
                             )
+                            if (settings.ownerName.isNotBlank()) {
+                                Text(
+                                    text = settings.ownerName,
+                                    fontSize = 11.sp,
+                                    color = SlateTextMuted
+                                )
+                            }
                             if (settings.phone.isNotBlank()) {
                                 Text(
                                     text = "Tel: ${settings.phone}",
                                     fontSize = 11.sp,
+                                    color = SlateTextMuted
+                                )
+                            }
+                            if (settings.email.isNotBlank()) {
+                                Text(
+                                    text = settings.email,
+                                    fontSize = 10.sp,
                                     color = SlateTextMuted
                                 )
                             }
@@ -720,15 +765,21 @@ private fun A4DocumentPaper(
                 }
 
                 // Footer
-                Text(
-                    text = "Thank you for your business — ${settings.businessName.ifBlank { "Woodpaker BuildQuote" }}",
-                    fontSize = 9.sp,
-                    color = SlateTextMuted,
-                    textAlign = TextAlign.Center,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp)
-                )
+                        .padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Thank you for your business — ${settings.businessName.ifBlank { "My Business" }}",
+                        fontSize = 9.sp,
+                        color = SlateTextMuted,
+                        textAlign = TextAlign.Center
+                    )
+                    MadeWithWoodPackerFooter()
+                }
             }
         }
     }

@@ -82,11 +82,14 @@ import com.example.R
 import com.example.data.BusinessSettingsEntity
 import com.example.data.QuotationStatus
 import com.example.data.QuotationWithItems
+import com.example.data.SyncState
 import com.example.ui.QuoteListSummary
 import com.example.ui.components.BusinessLogoThumbnail
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.MadeWithWoodPackerFooter
 import com.example.ui.components.QuoteNumberBadge
 import com.example.ui.components.StatusPickerPill
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.MonoAmountLarge
 import com.example.ui.theme.MonoAmountMedium
 import com.example.ui.theme.SlateTimber
@@ -100,6 +103,11 @@ fun QuotationsListScreen(
     totalCountInDb: Int,
     summary: QuoteListSummary,
     settings: BusinessSettingsEntity,
+    isOnline: Boolean,
+    isGuestMode: Boolean,
+    syncState: SyncState,
+    pendingSyncCount: Int,
+    onSyncPillClick: () -> Unit,
     searchQuery: String,
     selectedStatus: QuotationStatus?,
     onSearchChange: (String) -> Unit,
@@ -110,6 +118,7 @@ fun QuotationsListScreen(
     onDuplicateQuotation: (QuotationWithItems) -> Unit,
     onDeleteQuotation: (QuotationWithItems) -> Unit,
     onUpdateStatus: (Long, QuotationStatus) -> Unit,
+    onAfterShare: () -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -128,11 +137,16 @@ fun QuotationsListScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Branded Top Summary Header
+            // Branded Top Summary Header (USER's own business identity)
             item {
                 DashboardHeaderCard(
                     settings = settings,
-                    summary = summary
+                    summary = summary,
+                    isOnline = isOnline,
+                    isGuestMode = isGuestMode,
+                    syncState = syncState,
+                    pendingSyncCount = pendingSyncCount,
+                    onSyncPillClick = onSyncPillClick
                 )
             }
 
@@ -245,8 +259,16 @@ fun QuotationsListScreen(
                             scope.launch {
                                 try {
                                     val pdf = QuotationDocumentGenerator.generatePdfToCache(context, qwi, settings)
-                                    val msg = ShareHelper.shareFile(context, pdf, "application/pdf", qwi, preferWhatsApp = true)
+                                    val msg = ShareHelper.shareFile(
+                                        context = context,
+                                        file = pdf,
+                                        mimeType = "application/pdf",
+                                        quotation = qwi,
+                                        preferWhatsApp = true,
+                                        businessName = settings.businessName
+                                    )
                                     onMessage(msg)
+                                    onAfterShare()
                                 } catch (_: Exception) {
                                     onMessage("Could not generate PDF")
                                 }
@@ -255,6 +277,17 @@ fun QuotationsListScreen(
                         onRequestDelete = { pendingDelete = qwi },
                         onUpdateStatus = { status -> onUpdateStatus(qwi.quotation.id, status) }
                     )
+                }
+            }
+
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MadeWithWoodPackerFooter()
                 }
             }
         }
@@ -276,7 +309,12 @@ fun QuotationsListScreen(
 @Composable
 private fun DashboardHeaderCard(
     settings: BusinessSettingsEntity,
-    summary: QuoteListSummary
+    summary: QuoteListSummary,
+    isOnline: Boolean,
+    isGuestMode: Boolean,
+    syncState: SyncState,
+    pendingSyncCount: Int,
+    onSyncPillClick: () -> Unit
 ) {
     val gradient = Brush.linearGradient(
         colors = listOf(SlateTimberDeep, SlateTimber)
@@ -293,23 +331,30 @@ private fun DashboardHeaderCard(
                 .background(gradient)
                 .padding(18.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    BusinessLogoThumbnail(logoPath = settings.logoPath, size = 46.dp)
+                    BusinessLogoThumbnail(
+                        logoPath = settings.logoPath,
+                        businessName = settings.businessName,
+                        size = 46.dp
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = settings.businessName.ifBlank { "Woodpaker BuildQuote" },
+                            text = settings.businessName.ifBlank { "My Business" },
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "USD • Offline Ready • ${settings.address.ifBlank { "Zimbabwe" }}",
+                            text = buildList {
+                                add(settings.currency.ifBlank { "USD" })
+                                if (settings.address.isNotBlank()) add(settings.address)
+                            }.joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
@@ -318,11 +363,11 @@ private fun DashboardHeaderCard(
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = TerracottaBright.copy(alpha = 0.2f),
-                        border = BorderStroke(1.dp, TerracottaBright.copy(alpha = 0.55f))
+                        color = TerracottaBright.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, TerracottaBright.copy(alpha = 0.58f))
                     ) {
                         Text(
-                            text = "USD",
+                            text = settings.currency.ifBlank { "USD" },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFFDE68A),
@@ -330,6 +375,15 @@ private fun DashboardHeaderCard(
                         )
                     }
                 }
+
+                SyncStatusPill(
+                    isOnline = isOnline,
+                    isGuestMode = isGuestMode,
+                    syncState = syncState,
+                    pendingCount = pendingSyncCount,
+                    onClick = onSyncPillClick,
+                    modifier = Modifier.testTag("home_sync_status_pill")
+                )
 
                 // Accent strip
                 Box(

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Woodpaker BuildQuote"
+rootProject.name = "Wood Packer Build Quote"
 
 include(":app")
