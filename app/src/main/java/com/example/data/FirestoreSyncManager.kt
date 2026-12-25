@@ -354,6 +354,59 @@ class FirestoreSyncManager(
         }
     }
 
+    /**
+     * Permanently deletes all Firestore documents owned by [ownerUid] across
+     * business, quotations, and priceList subcollections.
+     * Caller must verify online state and re-authenticate the user first.
+     */
+    suspend fun deleteAllUserData(ownerUid: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (ownerUid == GUEST_OWNER_UID || ownerUid.isBlank()) {
+            return@withContext Result.success(Unit)
+        }
+        val currentUser = auth.currentUser
+        if (currentUser == null || currentUser.uid != ownerUid) {
+            return@withContext Result.failure(IllegalStateException("Not signed in as this account"))
+        }
+
+        syncMutex.withLock {
+            try {
+                val userDoc = db.collection("users").document(ownerUid)
+                deleteSubcollection(userDoc.collection("business"), "users/$ownerUid/business")
+                deleteSubcollection(userDoc.collection("quotations"), "users/$ownerUid/quotations")
+                deleteSubcollection(userDoc.collection("priceList"), "users/$ownerUid/priceList")
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.DELETE, "users/$ownerUid")
+                Result.failure(e)
+            }
+        }
+    }
+
+    private suspend fun deleteSubcollection(
+        collection: com.google.firebase.firestore.CollectionReference,
+        path: String
+    ) {
+        try {
+            val snap = collection.get().await()
+            if (snap.isEmpty) return
+            val chunks = snap.documents.chunked(400)
+            for (chunk in chunks) {
+                val batch = db.batch()
+                for (doc in chunk) {
+                    batch.delete(doc.reference)
+                }
+                batch.commit().await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            throw e
+        }
+    }
+
     private fun sanitizeRemoteId(raw: String): String {
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
         return cleaned.ifBlank { newRemoteId("doc") }

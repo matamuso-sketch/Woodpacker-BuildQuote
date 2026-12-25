@@ -4,7 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,12 +71,15 @@ import androidx.compose.ui.unit.dp
 import com.example.data.PriceListItemEntity
 import com.example.data.QuotationConstants
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.LabeledFormSection
 import com.example.ui.components.MadeWithWoodPackerFooter
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.adaptiveHorizontalPadding
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.MonoAmountMedium
 import com.example.util.Formatters
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PriceListScreen(
     items: List<PriceListItemEntity>,
@@ -90,42 +97,63 @@ fun PriceListScreen(
     var showFormSheet by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<PriceListItemEntity?>(null) }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val horizontalPadding = adaptiveHorizontalPadding(maxWidth)
+        val useTwoColumns = maxWidth >= 820.dp
+
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+                .fillMaxWidth()
+                .widthIn(max = 1040.dp),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 16.dp,
+                bottom = 112.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                SectionHeader(
-                    title = "Saved Price List",
-                    subtitle = "$totalCount materials & carpentry items in USD",
-                    trailing = {
-                        Button(
-                            onClick = {
-                                editingItem = null
-                                showFormSheet = true
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("price_list_add_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondary,
-                                contentColor = MaterialTheme.colorScheme.onSecondary
-                            )
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Item")
-                        }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.padding(end = 12.dp)) {
+                        Text(
+                            text = "Saved Price List",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "$totalCount materials & carpentry items in USD",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                )
+                    Button(
+                        onClick = {
+                            editingItem = null
+                            showFormSheet = true
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("price_list_add_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Item", maxLines = 1)
+                    }
+                }
             }
 
             item {
@@ -134,6 +162,7 @@ fun PriceListScreen(
                     onValueChange = onSearchChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 52.dp)
                         .testTag("price_search_input"),
                     placeholder = { Text("Search saved materials…") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
@@ -204,6 +233,30 @@ fun PriceListScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            } else if (useTwoColumns) {
+                items(items.chunked(2), key = { row -> row.joinToString("_") { it.id.toString() } }) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { item ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                PriceItemCard(
+                                    item = item,
+                                    onEdit = {
+                                        editingItem = item
+                                        showFormSheet = true
+                                    },
+                                    onDelete = { pendingDelete = item },
+                                    onUseInQuote = { onUseInQuote(item) }
+                                )
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -386,147 +439,175 @@ private fun PriceItemFormSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (initialItem != null) "Edit Price Item" else "New Price Item",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close")
-                }
-            }
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it; errorMsg = null },
-                label = { Text("Item name") },
-                placeholder = { Text("e.g. River sand / IBR sheets 3.6m") },
-                isError = errorMsg != null,
-                supportingText = errorMsg?.let { { Text(it) } },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isNarrow = maxWidth < 360.dp
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("price_form_name_input")
-            )
-
-            ExposedDropdownMenuBox(
-                expanded = categoryExpanded,
-                onExpandedChange = { categoryExpanded = it }
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Category") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = categoryExpanded,
-                    onDismissRequest = { categoryExpanded = false }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    QuotationConstants.CATEGORIES.forEach { cat ->
-                        DropdownMenuItem(
-                            text = { Text(cat) },
-                            onClick = { category = cat; categoryExpanded = false }
-                        )
+                    Text(
+                        text = if (initialItem != null) "Edit Price Item" else "New Price Item",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close")
                     }
                 }
-            }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExposedDropdownMenuBox(
-                    expanded = unitExpanded,
-                    onExpandedChange = { unitExpanded = it },
-                    modifier = Modifier.weight(1f)
-                ) {
+                LabeledFormSection(label = "Item name", required = true) {
                     OutlinedTextField(
-                        value = unit,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Unit") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitExpanded) },
+                        value = name,
+                        onValueChange = { name = it; errorMsg = null },
+                        placeholder = { Text("e.g. River sand / IBR sheets 3.6m") },
+                        isError = errorMsg != null,
+                        supportingText = errorMsg?.let { { Text(it) } },
+                        singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("price_form_name_input")
                     )
-                    ExposedDropdownMenu(
-                        expanded = unitExpanded,
-                        onDismissRequest = { unitExpanded = false }
+                }
+
+                LabeledFormSection(label = "Category") {
+                    ExposedDropdownMenuBox(
+                        expanded = categoryExpanded,
+                        onExpandedChange = { categoryExpanded = it }
                     ) {
-                        QuotationConstants.UNITS.forEach { u ->
-                            DropdownMenuItem(
-                                text = { Text(u) },
-                                onClick = { unit = u; unitExpanded = false }
-                            )
+                        OutlinedTextField(
+                            value = category,
+                            onValueChange = {},
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                        )
+                        ExposedDropdownMenu(
+                            expanded = categoryExpanded,
+                            onDismissRequest = { categoryExpanded = false }
+                        ) {
+                            QuotationConstants.CATEGORIES.forEach { cat ->
+                                DropdownMenuItem(
+                                    text = { Text(cat) },
+                                    onClick = { category = cat; categoryExpanded = false }
+                                )
+                            }
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = { raw -> priceText = raw.filter { it.isDigit() || it == '.' } },
-                    label = { Text("USD Price") },
-                    prefix = { Text("$") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("price_form_price_input")
-                )
-            }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Button(
-                onClick = {
-                    if (name.trim().isEmpty()) {
-                        errorMsg = "Enter an item name"
-                        return@Button
+                val unitField: @Composable (Modifier) -> Unit = { fieldMod ->
+                    LabeledFormSection(label = "Unit", modifier = fieldMod) {
+                        ExposedDropdownMenuBox(
+                            expanded = unitExpanded,
+                            onExpandedChange = { unitExpanded = it }
+                        ) {
+                            OutlinedTextField(
+                                value = unit,
+                                onValueChange = {},
+                                readOnly = true,
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitExpanded) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                            )
+                            ExposedDropdownMenu(
+                                expanded = unitExpanded,
+                                onDismissRequest = { unitExpanded = false }
+                            ) {
+                                QuotationConstants.UNITS.forEach { u ->
+                                    DropdownMenuItem(
+                                        text = { Text(u) },
+                                        onClick = { unit = u; unitExpanded = false }
+                                    )
+                                }
+                            }
+                        }
                     }
-                    val parsedPrice = priceText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                    onSave(
-                        (initialItem ?: PriceListItemEntity(
-                            name = name.trim(),
-                            category = category,
-                            unit = unit,
-                            defaultPrice = parsedPrice
-                        )).copy(
-                            name = name.trim(),
-                            category = category,
-                            unit = unit,
-                            defaultPrice = parsedPrice
+                }
+
+                val priceField: @Composable (Modifier) -> Unit = { fieldMod ->
+                    LabeledFormSection(label = "USD Price", modifier = fieldMod) {
+                        OutlinedTextField(
+                            value = priceText,
+                            onValueChange = { raw -> priceText = raw.filter { it.isDigit() || it == '.' } },
+                            prefix = { Text("$") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("price_form_price_input")
                         )
+                    }
+                }
+
+                if (isNarrow) {
+                    unitField(Modifier.fillMaxWidth())
+                    priceField(Modifier.fillMaxWidth())
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        unitField(Modifier.weight(1f))
+                        priceField(Modifier.weight(1f))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        if (name.trim().isEmpty()) {
+                            errorMsg = "Enter an item name"
+                            return@Button
+                        }
+                        val parsedPrice = priceText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                        onSave(
+                            (initialItem ?: PriceListItemEntity(
+                                name = name.trim(),
+                                category = category,
+                                unit = unit,
+                                defaultPrice = parsedPrice
+                            )).copy(
+                                name = name.trim(),
+                                category = category,
+                                unit = unit,
+                                defaultPrice = parsedPrice
+                            )
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .testTag("price_form_save_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
                     )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 54.dp)
-                    .testTag("price_form_save_button"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary
-                )
-            ) {
-                Text(if (initialItem != null) "Save Price Changes" else "Add to Price List")
+                ) {
+                    Text(if (initialItem != null) "Save Price Changes" else "Add to Price List")
+                }
             }
         }
     }

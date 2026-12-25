@@ -3,4 +3,10 @@
     <cache-path
         name="shared_quotes"
         path="shared_quotes/" />
+    <cache-path
+        name="camera_captures"
+        path="camera_captures/" />
+    <files-path
+        name="floor_plans"
+        path="floor_plans/" />
 </paths>

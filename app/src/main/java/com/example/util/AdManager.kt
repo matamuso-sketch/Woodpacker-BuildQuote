@@ -64,10 +64,16 @@ class AdManager(private val appContext: Context) {
     }
 
     /**
-     * Shows interstitial only after save/share, only when online, and max once per 5 minutes.
+     * Shows interstitial only for free users, only when online, max once per 5 minutes.
+     * Calls onDismissed right after the popup closes so we can offer "Remove Ads - $5 Lifetime".
      */
-    fun maybeShowInterstitial(activity: Activity?, isOnline: Boolean) {
-        if (!isOnline || activity == null || activity.isFinishing || activity.isDestroyed) return
+    fun maybeShowInterstitial(
+        activity: Activity?,
+        isOnline: Boolean,
+        isPremium: Boolean,
+        onDismissed: (() -> Unit)? = null
+    ) {
+        if (isPremium || !isOnline || activity == null || activity.isFinishing || activity.isDestroyed) return
         val now = System.currentTimeMillis()
         if (now - lastShownAtMs < AdConstants.INTERSTITIAL_COOLDOWN_MS) return
         val ad = interstitialAd ?: run {
@@ -78,6 +84,7 @@ class AdManager(private val appContext: Context) {
             override fun onAdDismissedFullScreenContent() {
                 interstitialAd = null
                 preloadInterstitial()
+                onDismissed?.invoke()
             }
 
             override fun onAdFailedToShowFullScreenContent(error: AdError) {

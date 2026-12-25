@@ -4,19 +4,22 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,12 +56,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.auth.onGoogleSignInClicked
 import com.example.ui.components.MadeWithWoodPackerFooter
+import com.example.ui.components.adaptiveHorizontalPadding
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.WarmCream
@@ -83,37 +88,57 @@ fun AuthScreen(
         painterResource(R.drawable.img_wood_packer_logo)
     } else null
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(ForestGreenDeep, ForestGreen, WarmCream, WarmCream),
-                    startY = 0f,
-                    endY = 980f
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter
+            .background(WarmCream)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Hero Logo & Title
+        val isWide = maxWidth >= 700.dp
+        val isNarrow = maxWidth < 360.dp
+        val isCompactHeight = maxHeight < 660.dp
+        val horizontalPadding = adaptiveHorizontalPadding(maxWidth)
+        val logoSize: Dp = when {
+            isWide -> 120.dp
+            isCompactHeight -> 78.dp
+            isNarrow -> 96.dp
+            else -> 116.dp
+        }
+
+        // Proportional background gradient (never relies on hardcoded pixels)
+        Box(
+            modifier = if (isWide) {
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to ForestGreenDeep,
+                            0.44f to ForestGreen,
+                            0.441f to WarmCream,
+                            1.0f to WarmCream
+                        )
+                    )
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to ForestGreenDeep,
+                            0.30f to ForestGreen,
+                            0.46f to WarmCream,
+                            1.0f to WarmCream
+                        )
+                    )
+            }
+        )
+
+        val heroContent: @Composable (Modifier) -> Unit = { heroModifier ->
             Column(
+                modifier = heroModifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(top = 18.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 14.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(if (logoSize <= 84.dp) 20.dp else 26.dp),
                     color = ForestGreenDeep,
                     shadowElevation = 10.dp,
                     border = BorderStroke(2.dp, WoodBrownBright.copy(alpha = 0.6f))
@@ -125,28 +150,31 @@ fun AuthScreen(
                         error = previewPainter,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(124.dp)
-                            .clip(RoundedCornerShape(26.dp))
+                            .size(logoSize)
+                            .clip(RoundedCornerShape(if (logoSize <= 84.dp) 18.dp else 24.dp))
                     )
                 }
 
                 Text(
                     text = "Wood Packer Build Quote",
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = if (isCompactHeight && !isWide) {
+                        MaterialTheme.typography.headlineSmall
+                    } else {
+                        MaterialTheme.typography.headlineLarge
+                    },
                     color = Color.White,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = "Create, save and share USD quotations for carpentry, roofing, ceilings, building materials and coffins.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.86f),
+                    color = Color.White.copy(alpha = 0.88f),
                     textAlign = TextAlign.Center
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Sign-in Card
+        val cardContent: @Composable () -> Unit = {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -155,7 +183,7 @@ fun AuthScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier.padding(if (isNarrow) 16.dp else 22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -334,10 +362,77 @@ fun AuthScreen(
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            MadeWithWoodPackerFooter()
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .imePadding(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.44f)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 28.dp, vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    heroContent(Modifier.widthIn(max = 360.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(0.56f)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = horizontalPadding, vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 480.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        cardContent()
+                        MadeWithWoodPackerFooter()
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .imePadding(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = horizontalPadding,
+                            vertical = if (isCompactHeight) 16.dp else 24.dp
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 16.dp else 24.dp)
+                ) {
+                    heroContent(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (isCompactHeight) 6.dp else 14.dp)
+                    )
+                    cardContent()
+                    MadeWithWoodPackerFooter()
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
         }
     }
 }
+

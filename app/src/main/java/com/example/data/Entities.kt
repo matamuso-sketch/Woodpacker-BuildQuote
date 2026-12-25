@@ -35,6 +35,7 @@ data class QuotationEntity(
     val discountAmount: Double = 0.0,
     val transportCost: Double = 0.0,
     val notesAndTerms: String = "",
+    val floorPlanPhotoPath: String? = null,
     val updatedAtMillis: Long = System.currentTimeMillis(),
     val syncPending: Boolean = true,
     val deletedLocally: Boolean = false

@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import com.example.billing.BillingManager
 import com.example.data.AppDatabase
 import com.example.data.FirestoreSyncManager
 import com.example.data.QuotationRepository
@@ -17,6 +18,9 @@ class QuotationApp : Application() {
     lateinit var adManager: AdManager
         private set
 
+    lateinit var billingManager: BillingManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val database = AppDatabase.getInstance(this)
@@ -26,5 +30,7 @@ class QuotationApp : Application() {
         networkMonitor = NetworkMonitor(this)
         adManager = AdManager(this)
         adManager.initialize()
+        billingManager = BillingManager(this)
+        billingManager.startAndVerify()
     }
 }

@@ -44,13 +44,21 @@ object QuotationDocumentGenerator {
         quotation: QuotationWithItems,
         settings: BusinessSettingsEntity
     ): File = withContext(Dispatchers.IO) {
+        generatePdfBlocking(context, quotation, settings)
+    }
+
+    fun generatePdfBlocking(
+        context: Context,
+        quotation: QuotationWithItems,
+        settings: BusinessSettingsEntity
+    ): File {
         val dir = File(context.cacheDir, "shared_quotes").apply { mkdirs() }
         val fileName = "${Formatters.safeFileName(quotation.quotation.quoteNumber)}_${Formatters.safeFileName(quotation.quotation.customerName)}.pdf"
         val file = File(dir, fileName)
         FileOutputStream(file).use { out ->
             writePdf(context, quotation, settings, out)
         }
-        file
+        return file
     }
 
     suspend fun generatePdfToUri(

@@ -6,7 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,15 +76,19 @@ import com.example.data.QuotationItemEntity
 import com.example.data.QuotationStatus
 import com.example.ui.EditorUiState
 import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.FloorPlanPhotoCard
+import com.example.ui.components.LabeledFormSection
 import com.example.ui.components.QuoteNumberBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPickerPill
+import com.example.ui.components.adaptiveHorizontalPadding
+import com.example.ui.components.rememberIsImeVisible
 import com.example.ui.theme.MonoAmountLarge
 import com.example.ui.theme.MonoAmountMedium
 import com.example.ui.theme.MonoAmountSmall
 import com.example.util.Formatters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuotationEditorScreen(
     state: EditorUiState,
@@ -126,7 +132,8 @@ fun QuotationEditorScreen(
                             text = if (state.isEditingExisting) "Edit Quote" else "New Quote",
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         QuoteNumberBadge(quoteNumber = state.quoteNumber)
                     }
@@ -169,17 +176,25 @@ fun QuotationEditorScreen(
             )
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            val horizontalPadding = adaptiveHorizontalPadding(maxWidth)
+            val isNarrow = maxWidth < 380.dp
+
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 760.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    .fillMaxWidth()
+                    .widthIn(max = 880.dp),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = 8.dp,
+                    bottom = 28.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Status + Dates Card
@@ -193,15 +208,17 @@ fun QuotationEditorScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Quotation Status",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 8.dp)
                                 )
                                 StatusPickerPill(
                                     status = state.status,
@@ -210,16 +227,13 @@ fun QuotationEditorScreen(
                                 )
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
+                            if (isNarrow) {
                                 DateSelectorButton(
                                     label = "Date",
                                     value = Formatters.date(state.issueDateMillis),
                                     onClick = { showIssueDatePicker = true },
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .testTag("editor_issue_date_button")
                                 )
                                 DateSelectorButton(
@@ -227,11 +241,44 @@ fun QuotationEditorScreen(
                                     value = Formatters.date(state.validUntilMillis),
                                     onClick = { showValidDatePicker = true },
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .testTag("editor_valid_date_button")
                                 )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    DateSelectorButton(
+                                        label = "Date",
+                                        value = Formatters.date(state.issueDateMillis),
+                                        onClick = { showIssueDatePicker = true },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("editor_issue_date_button")
+                                    )
+                                    DateSelectorButton(
+                                        label = "Valid Until",
+                                        value = Formatters.date(state.validUntilMillis),
+                                        onClick = { showValidDatePicker = true },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("editor_valid_date_button")
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+
+                // Attached Floor Plan Photo (when created from Floor Plan estimator)
+                if (!state.floorPlanPhotoPath.isNullOrBlank()) {
+                    item {
+                        FloorPlanPhotoCard(
+                            photoPath = state.floorPlanPhotoPath,
+                            title = "Attached Floor Plan Photo",
+                            subtitle = "Saved with this quotation • tap to inspect"
+                        )
                     }
                 }
 
@@ -247,45 +294,51 @@ fun QuotationEditorScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             SectionHeader(title = "Customer Details")
-                            OutlinedTextField(
-                                value = state.customerName,
-                                onValueChange = onCustomerNameChange,
-                                label = { Text("Customer / Company name *") },
-                                leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
-                                isError = state.customerNameError != null,
-                                supportingText = state.customerNameError?.let { { Text(it) } },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("editor_customer_name_input")
-                            )
-                            OutlinedTextField(
-                                value = state.customerPhone,
-                                onValueChange = onCustomerPhoneChange,
-                                label = { Text("Phone / WhatsApp number") },
-                                placeholder = { Text("e.g. +263 77 123 4567") },
-                                leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("editor_customer_phone_input")
-                            )
-                            OutlinedTextField(
-                                value = state.customerAddress,
-                                onValueChange = onCustomerAddressChange,
-                                label = { Text("Address / Location") },
-                                placeholder = { Text("e.g. Stand 42, Ruwa / Harare") },
-                                leadingIcon = { Icon(Icons.Outlined.LocationOn, contentDescription = null) },
-                                singleLine = false,
-                                maxLines = 2,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("editor_customer_address_input")
-                            )
+                            LabeledFormSection(label = "Customer / Company name", required = true) {
+                                OutlinedTextField(
+                                    value = state.customerName,
+                                    onValueChange = onCustomerNameChange,
+                                    leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
+                                    isError = state.customerNameError != null,
+                                    supportingText = state.customerNameError?.let { { Text(it) } },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .testTag("editor_customer_name_input")
+                                )
+                            }
+                            LabeledFormSection(label = "Phone / WhatsApp number") {
+                                OutlinedTextField(
+                                    value = state.customerPhone,
+                                    onValueChange = onCustomerPhoneChange,
+                                    placeholder = { Text("e.g. +263 77 123 4567") },
+                                    leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .testTag("editor_customer_phone_input")
+                                )
+                            }
+                            LabeledFormSection(label = "Address / Location") {
+                                OutlinedTextField(
+                                    value = state.customerAddress,
+                                    onValueChange = onCustomerAddressChange,
+                                    placeholder = { Text("e.g. Stand 42, Ruwa / Harare") },
+                                    leadingIcon = { Icon(Icons.Outlined.LocationOn, contentDescription = null) },
+                                    singleLine = false,
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .testTag("editor_customer_address_input")
+                                )
+                            }
                         }
                     }
                 }
@@ -447,43 +500,59 @@ fun QuotationEditorScreen(
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = state.discountText,
-                                    onValueChange = onDiscountChange,
-                                    label = { Text("Discount (USD)") },
-                                    prefix = { Text("$") },
-                                    placeholder = { Text("0.00") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("editor_discount_input")
-                                )
-                                OutlinedTextField(
-                                    value = state.transportText,
-                                    onValueChange = onTransportChange,
-                                    label = { Text("Transport / Delivery") },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Outlined.LocalShipping,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    prefix = { Text("$") },
-                                    placeholder = { Text("0.00") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("editor_transport_input")
-                                )
+                            val discountField: @Composable (Modifier) -> Unit = { mod ->
+                                LabeledFormSection(label = "Discount (USD)", modifier = mod) {
+                                    OutlinedTextField(
+                                        value = state.discountText,
+                                        onValueChange = onDiscountChange,
+                                        prefix = { Text("$") },
+                                        placeholder = { Text("0.00") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .testTag("editor_discount_input")
+                                    )
+                                }
+                            }
+                            val transportField: @Composable (Modifier) -> Unit = { mod ->
+                                LabeledFormSection(label = "Transport / Delivery", modifier = mod) {
+                                    OutlinedTextField(
+                                        value = state.transportText,
+                                        onValueChange = onTransportChange,
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Outlined.LocalShipping,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        prefix = { Text("$") },
+                                        placeholder = { Text("0.00") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .testTag("editor_transport_input")
+                                    )
+                                }
+                            }
+
+                            if (isNarrow) {
+                                discountField(Modifier.fillMaxWidth())
+                                transportField(Modifier.fillMaxWidth())
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    discountField(Modifier.weight(1f))
+                                    transportField(Modifier.weight(1f))
+                                }
                             }
 
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -631,6 +700,7 @@ private fun DateSelectorButton(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditorLineItemCard(
     item: QuotationItemEntity,
@@ -663,6 +733,7 @@ private fun EditorLineItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = Formatters.money(item.lineTotal),
                     style = MonoAmountMedium,
@@ -673,43 +744,41 @@ private fun EditorLineItemCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 // Stepper with 48.dp touch targets
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onDecrement) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Remove,
-                                    contentDescription = "Decrease quantity",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = "${Formatters.quantity(item.quantity)} ${item.unit}",
-                                style = MonoAmountSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 6.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onDecrement) {
+                            Icon(
+                                imageVector = Icons.Rounded.Remove,
+                                contentDescription = "Decrease quantity",
+                                modifier = Modifier.size(18.dp)
                             )
-                            IconButton(onClick = onIncrement) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Increase quantity",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        }
+                        Text(
+                            text = "${Formatters.quantity(item.quantity)} ${item.unit}",
+                            style = MonoAmountSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        IconButton(onClick = onIncrement) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Increase quantity",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -737,36 +806,35 @@ private fun EditorLineItemCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditorBottomActionBar(
     grandTotal: Double,
     onPreviewClick: () -> Unit,
     onSaveClick: () -> Unit
 ) {
+    val isImeVisible = rememberIsImeVisible()
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 8.dp,
         tonalElevation = 2.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(MaterialTheme.colorScheme.outlineVariant)
             )
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 16.dp, vertical = if (isImeVisible) 8.dp else 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(end = 8.dp)) {
                     Text(
                         text = "TOTAL USD",
                         style = MaterialTheme.typography.labelSmall,
@@ -780,33 +848,40 @@ private fun EditorBottomActionBar(
                         maxLines = 1
                     )
                 }
-                OutlinedButton(
-                    onClick = onPreviewClick,
-                    modifier = Modifier
-                        .heightIn(min = 50.dp)
-                        .testTag("editor_preview_button"),
-                    shape = RoundedCornerShape(12.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Visibility,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Preview")
-                }
-                Button(
-                    onClick = onSaveClick,
-                    modifier = Modifier
-                        .heightIn(min = 50.dp)
-                        .testTag("editor_save_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text("Save")
+                    OutlinedButton(
+                        onClick = onPreviewClick,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("editor_preview_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Preview", maxLines = 1)
+                    }
+                    Button(
+                        onClick = onSaveClick,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("editor_save_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 18.dp)
+                    ) {
+                        Text("Save", maxLines = 1)
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -13,6 +14,9 @@ import com.example.data.QuotationRepository
 import com.example.data.QuotationStatus
 import com.example.data.QuotationWithItems
 import com.example.data.SyncState
+import com.example.floorplan.FloorPlanAiAnalyzer
+import com.example.floorplan.FloorPlanAnalysisResult
+import com.example.floorplan.RecommendedMaterial
 import com.example.util.NetworkMonitor
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +41,14 @@ sealed interface AppScreen {
     data object Tabs : AppScreen
     data class Editor(val quotationId: Long?) : AppScreen
     data class Preview(val quotationId: Long) : AppScreen
+    data object FloorPlan : AppScreen
+}
+
+sealed interface FloorPlanUiState {
+    data object Idle : FloorPlanUiState
+    data object Analyzing : FloorPlanUiState
+    data class Success(val result: FloorPlanAnalysisResult) : FloorPlanUiState
+    data class Error(val message: String) : FloorPlanUiState
 }
 
 data class QuoteListSummary(
@@ -61,6 +73,7 @@ data class EditorUiState(
     val discountText: String = "",
     val transportText: String = "",
     val notesAndTerms: String = QuotationConstants.DEFAULT_TERMS,
+    val floorPlanPhotoPath: String? = null,
     val customerNameError: String? = null
 ) {
     val subtotal: Double
@@ -197,6 +210,10 @@ class MainViewModel(
     private val _editorState = MutableStateFlow(EditorUiState())
     val editorState: StateFlow<EditorUiState> = _editorState.asStateFlow()
 
+    private val floorPlanAnalyzer = FloorPlanAiAnalyzer()
+    private val _floorPlanUiState = MutableStateFlow<FloorPlanUiState>(FloorPlanUiState.Idle)
+    val floorPlanUiState: StateFlow<FloorPlanUiState> = _floorPlanUiState.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -290,7 +307,8 @@ class MainViewModel(
                 items = emptyList(),
                 discountText = "",
                 transportText = "",
-                notesAndTerms = s.defaultTerms
+                notesAndTerms = s.defaultTerms,
+                floorPlanPhotoPath = null
             )
             _backStack.update { it + AppScreen.Editor(null) }
         }
@@ -318,7 +336,8 @@ class MainViewModel(
                 items = qwi.sortedItems,
                 discountText = if (q.discountAmount > 0.0) formatEditableNumber(q.discountAmount) else "",
                 transportText = if (q.transportCost > 0.0) formatEditableNumber(q.transportCost) else "",
-                notesAndTerms = q.notesAndTerms
+                notesAndTerms = q.notesAndTerms,
+                floorPlanPhotoPath = q.floorPlanPhotoPath
             )
             _backStack.update { it + AppScreen.Editor(quotationId) }
         }
@@ -328,6 +347,97 @@ class MainViewModel(
         _backStack.update { stack ->
             if (stack.lastOrNull() == AppScreen.Preview(quotationId)) stack
             else stack + AppScreen.Preview(quotationId)
+        }
+    }
+
+    fun openFloorPlan() {
+        _floorPlanUiState.value = FloorPlanUiState.Idle
+        _backStack.update { stack ->
+            if (stack.lastOrNull() == AppScreen.FloorPlan) stack
+            else stack + AppScreen.FloorPlan
+        }
+    }
+
+    fun clearFloorPlanAnalysis() {
+        _floorPlanUiState.value = FloorPlanUiState.Idle
+    }
+
+    fun analyzeFloorPlan(context: Context, imageUri: Uri) {
+        if (!networkMonitor.isOnline.value) {
+            _floorPlanUiState.value = FloorPlanUiState.Error("Offline — AI photo reading needs internet.")
+            return
+        }
+        viewModelScope.launch {
+            _floorPlanUiState.value = FloorPlanUiState.Analyzing
+            val result = floorPlanAnalyzer.analyzeImage(context, imageUri)
+            result.fold(
+                onSuccess = { analysis ->
+                    _floorPlanUiState.value = FloorPlanUiState.Success(analysis)
+                    if (!analysis.dimensionsClear) {
+                        emitMessage("Some dimensions were unclear — please confirm longest wall length")
+                    } else {
+                        emitMessage("Detected ${analysis.rooms.size} room${if (analysis.rooms.size == 1) "" else "s"}")
+                    }
+                },
+                onFailure = { error ->
+                    _floorPlanUiState.value = FloorPlanUiState.Error(
+                        error.localizedMessage ?: "Could not read floor plan photo."
+                    )
+                }
+            )
+        }
+    }
+
+    fun createQuotationFromFloorPlan(
+        photoUri: Uri?,
+        recommendations: List<RecommendedMaterial>,
+        summaryNotes: String,
+        onCreated: () -> Unit
+    ) {
+        viewModelScope.launch {
+            val savedPhotoPath = if (photoUri != null) {
+                repository.persistFloorPlanPhoto(ownerUid, photoUri)
+            } else {
+                null
+            }
+            val s = repository.getSettingsOnce(ownerUid)
+            val now = System.currentTimeMillis()
+            val validUntil = now + s.defaultValidityDays.coerceAtLeast(1) * 86_400_000L
+            val nextNumber = repository.generateNextQuoteNumber(ownerUid)
+            val lineItems = recommendations.mapIndexed { index, mat ->
+                QuotationItemEntity(
+                    description = mat.description,
+                    category = mat.category,
+                    quantity = mat.quantity,
+                    unit = mat.unit,
+                    unitPrice = mat.unitPrice,
+                    sortOrder = index
+                )
+            }
+            val combinedNotes = listOf(summaryNotes.trim(), s.defaultTerms.trim())
+                .filter { it.isNotBlank() }
+                .joinToString("\n\n")
+
+            _editorState.value = EditorUiState(
+                isLoaded = true,
+                quotationId = 0L,
+                remoteId = "",
+                quoteNumber = nextNumber,
+                issueDateMillis = now,
+                validUntilMillis = validUntil,
+                customerName = "",
+                customerPhone = "",
+                customerAddress = "",
+                status = QuotationStatus.DRAFT,
+                items = lineItems,
+                discountText = "",
+                transportText = "",
+                notesAndTerms = combinedNotes,
+                floorPlanPhotoPath = savedPhotoPath
+            )
+            _backStack.value = listOf(AppScreen.Tabs, AppScreen.Editor(null))
+            emitMessage("Loaded ${lineItems.size} recommended items into quotation")
+            onCreated()
         }
     }
 
@@ -539,7 +649,8 @@ class MainViewModel(
                 status = state.status.name,
                 discountAmount = state.discountValue,
                 transportCost = state.transportValue,
-                notesAndTerms = state.notesAndTerms.trim()
+                notesAndTerms = state.notesAndTerms.trim(),
+                floorPlanPhotoPath = state.floorPlanPhotoPath
             )
             val savedId = repository.saveQuotation(ownerUid, entity, state.items)
             _editorState.update { it.copy(quotationId = savedId) }
@@ -700,6 +811,14 @@ class MainViewModel(
 
     fun emitMessage(msg: String) {
         _messages.tryEmit(msg)
+    }
+
+    suspend fun deleteCloudDataForCurrentUser(): Result<Unit> {
+        return repository.syncManager.deleteAllUserData(ownerUid)
+    }
+
+    suspend fun deleteLocalDataForCurrentUser() {
+        repository.deleteAllLocalDataForOwner(ownerUid)
     }
 
     private fun sanitizeDecimalInput(raw: String): String {

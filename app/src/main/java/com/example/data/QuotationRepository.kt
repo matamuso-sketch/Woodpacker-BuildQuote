@@ -283,6 +283,42 @@ class QuotationRepository(
         }
     }
 
+    suspend fun persistFloorPlanPhoto(ownerUid: String, uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val safeUid = ownerUid.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            val dir = File(context.filesDir, "floor_plans/$safeUid").apply { mkdirs() }
+            val file = File(dir, "floor_plan_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(file).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (file.exists() && file.length() > 0) file.absolutePath else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Permanently removes all local Room records (business profile, quotations,
+     * quotation items via CASCADE, price list) and saved logo/floor plan image files
+     * belonging strictly to [ownerUid]. Leaves Google Play Billing records intact.
+     */
+    suspend fun deleteAllLocalDataForOwner(ownerUid: String) = withContext(Dispatchers.IO) {
+        dao.clearQuotationsForOwner(ownerUid)
+        dao.clearPriceItemsForOwner(ownerUid)
+        dao.clearSettingsForOwner(ownerUid)
+        val safeUid = ownerUid.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+        try {
+            File(context.filesDir, "business_assets/$safeUid").deleteRecursively()
+        } catch (_: Exception) {
+        }
+        try {
+            File(context.filesDir, "floor_plans/$safeUid").deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
     companion object {
         fun formatQuoteNumber(seq: Int): String = "Q-%03d".format(seq)
     }

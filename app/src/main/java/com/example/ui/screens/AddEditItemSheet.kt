@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.PriceListItemEntity
 import com.example.data.QuotationConstants
 import com.example.data.QuotationItemEntity
+import com.example.ui.components.LabeledFormSection
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.MonoAmountMedium
 import com.example.ui.theme.MonoAmountSmall
@@ -93,6 +96,7 @@ fun AddEditItemSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .imePadding()
                 .padding(bottom = 16.dp)
         ) {
@@ -136,11 +140,14 @@ fun AddEditItemSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (selectedTab == 0 && initialItem == null) {
-                QuickAddPriceListContent(
-                    priceList = priceList,
-                    onQuickAdd = onQuickAdd,
-                    onSwitchToCustom = { selectedTab = 1 }
-                )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    QuickAddPriceListContent(
+                        priceList = priceList,
+                        onQuickAdd = onQuickAdd,
+                        onSwitchToCustom = { selectedTab = 1 },
+                        modifier = Modifier.heightIn(max = (maxHeight * 0.85f).coerceAtLeast(220.dp))
+                    )
+                }
             } else {
                 CustomItemFormContent(
                     initialItem = initialItem,
@@ -158,7 +165,8 @@ fun AddEditItemSheet(
 private fun QuickAddPriceListContent(
     priceList: List<PriceListItemEntity>,
     onQuickAdd: (PriceListItemEntity) -> Unit,
-    onSwitchToCustom: () -> Unit
+    onSwitchToCustom: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
@@ -172,9 +180,8 @@ private fun QuickAddPriceListContent(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 460.dp)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -350,118 +357,141 @@ private fun CustomItemFormContent(
     val price = priceText.toDoubleOrNull() ?: 0.0
     val liveLineTotal = (qty * price).coerceAtLeast(0.0)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        OutlinedTextField(
-            value = description,
-            onValueChange = { description = it; errorMsg = null },
-            label = { Text("Item description") },
-            placeholder = { Text("e.g. IBR Sheets 3.6m (0.4mm)") },
-            isError = errorMsg != null,
-            supportingText = errorMsg?.let { { Text(it) } },
-            singleLine = false,
-            maxLines = 2,
-            shape = RoundedCornerShape(12.dp),
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isNarrow = maxWidth < 360.dp
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("item_description_input")
-        )
-
-        // Category dropdown
-        ExposedDropdownMenuBox(
-            expanded = categoryExpanded,
-            onExpandedChange = { categoryExpanded = it }
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OutlinedTextField(
-                value = category,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Category") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth()
-                    .testTag("item_category_dropdown")
-            )
-            ExposedDropdownMenu(
-                expanded = categoryExpanded,
-                onDismissRequest = { categoryExpanded = false }
-            ) {
-                QuotationConstants.CATEGORIES.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = { category = option; categoryExpanded = false }
-                    )
-                }
-            }
-        }
-
-        // Qty & Unit row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedTextField(
-                value = qtyText,
-                onValueChange = { raw -> qtyText = raw.filter { it.isDigit() || it == '.' } },
-                label = { Text("Quantity") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("item_qty_input")
-            )
-            ExposedDropdownMenuBox(
-                expanded = unitExpanded,
-                onExpandedChange = { unitExpanded = it },
-                modifier = Modifier.weight(1f)
-            ) {
+            LabeledFormSection(label = "Item description", required = true) {
                 OutlinedTextField(
-                    value = unit,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Unit") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitExpanded) },
+                    value = description,
+                    onValueChange = { description = it; errorMsg = null },
+                    placeholder = { Text("e.g. IBR Sheets 3.6m (0.4mm)") },
+                    isError = errorMsg != null,
+                    supportingText = errorMsg?.let { { Text(it) } },
+                    singleLine = false,
+                    maxLines = 2,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth()
-                        .testTag("item_unit_dropdown")
+                        .heightIn(min = 52.dp)
+                        .testTag("item_description_input")
                 )
-                ExposedDropdownMenu(
-                    expanded = unitExpanded,
-                    onDismissRequest = { unitExpanded = false }
+            }
+
+            // Category dropdown
+            LabeledFormSection(label = "Category") {
+                ExposedDropdownMenuBox(
+                    expanded = categoryExpanded,
+                    onExpandedChange = { categoryExpanded = it }
                 ) {
-                    QuotationConstants.UNITS.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = { unit = option; unitExpanded = false }
-                        )
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("item_category_dropdown")
+                    )
+                    ExposedDropdownMenu(
+                        expanded = categoryExpanded,
+                        onDismissRequest = { categoryExpanded = false }
+                    ) {
+                        QuotationConstants.CATEGORIES.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option) },
+                                onClick = { category = option; categoryExpanded = false }
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Unit price input
-        OutlinedTextField(
-            value = priceText,
-            onValueChange = { raw -> priceText = raw.filter { it.isDigit() || it == '.' } },
-            label = { Text("Unit price (USD)") },
-            prefix = { Text("$") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("item_price_input")
-        )
+            val qtyField: @Composable (Modifier) -> Unit = { mod ->
+                LabeledFormSection(label = "Quantity", modifier = mod) {
+                    OutlinedTextField(
+                        value = qtyText,
+                        onValueChange = { raw -> qtyText = raw.filter { it.isDigit() || it == '.' } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("item_qty_input")
+                    )
+                }
+            }
+
+            val unitField: @Composable (Modifier) -> Unit = { mod ->
+                LabeledFormSection(label = "Unit", modifier = mod) {
+                    ExposedDropdownMenuBox(
+                        expanded = unitExpanded,
+                        onExpandedChange = { unitExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = unit,
+                            onValueChange = {},
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitExpanded) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("item_unit_dropdown")
+                        )
+                        ExposedDropdownMenu(
+                            expanded = unitExpanded,
+                            onDismissRequest = { unitExpanded = false }
+                        ) {
+                            QuotationConstants.UNITS.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option) },
+                                    onClick = { unit = option; unitExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isNarrow) {
+                qtyField(Modifier.fillMaxWidth())
+                unitField(Modifier.fillMaxWidth())
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    qtyField(Modifier.weight(1f))
+                    unitField(Modifier.weight(1f))
+                }
+            }
+
+            // Unit price input
+            LabeledFormSection(label = "Unit price (USD)") {
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { raw -> priceText = raw.filter { it.isDigit() || it == '.' } },
+                    prefix = { Text("$") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("item_price_input")
+                )
+            }
 
         // Live Line Total banner
         Surface(
@@ -534,6 +564,7 @@ private fun CustomItemFormContent(
                 text = if (initialItem != null) "Update Item" else "Add to Quotation",
                 style = MaterialTheme.typography.labelLarge
             )
+        }
         }
     }
 }

@@ -8,7 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -90,6 +94,7 @@ import com.example.ui.components.MadeWithWoodPackerFooter
 import com.example.ui.components.QuoteNumberBadge
 import com.example.ui.components.StatusPickerPill
 import com.example.ui.components.SyncStatusPill
+import com.example.ui.components.adaptiveHorizontalPadding
 import com.example.ui.theme.MonoAmountLarge
 import com.example.ui.theme.MonoAmountMedium
 import com.example.ui.theme.SlateTimber
@@ -113,6 +118,7 @@ fun QuotationsListScreen(
     onSearchChange: (String) -> Unit,
     onStatusFilterChange: (QuotationStatus?) -> Unit,
     onNewQuotation: () -> Unit,
+    onOpenFloorPlan: () -> Unit,
     onOpenPreview: (Long) -> Unit,
     onEditQuotation: (Long) -> Unit,
     onDuplicateQuotation: (QuotationWithItems) -> Unit,
@@ -126,28 +132,72 @@ fun QuotationsListScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val horizontalPadding = adaptiveHorizontalPadding(maxWidth)
+        val useTwoColumns = maxWidth >= 820.dp
+        val isCompactWidth = maxWidth < 380.dp
+        val isShortHeight = maxHeight < 680.dp
+        val isCompact = isCompactWidth || isShortHeight
+        val hasFab = quotations.isNotEmpty()
+        val itemHorizontalPadding = Modifier.padding(horizontal = horizontalPadding)
+
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth()
+                .widthIn(max = 1040.dp),
+            contentPadding = PaddingValues(
+                top = if (isCompact) 12.dp else 16.dp,
+                bottom = if (hasFab) 104.dp else 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 12.dp)
         ) {
             // Branded Top Summary Header (USER's own business identity)
             item {
-                DashboardHeaderCard(
-                    settings = settings,
-                    summary = summary,
-                    isOnline = isOnline,
-                    isGuestMode = isGuestMode,
-                    syncState = syncState,
-                    pendingSyncCount = pendingSyncCount,
-                    onSyncPillClick = onSyncPillClick
-                )
+                Box(modifier = itemHorizontalPadding) {
+                    DashboardHeaderCard(
+                        settings = settings,
+                        summary = summary,
+                        isOnline = isOnline,
+                        isGuestMode = isGuestMode,
+                        syncState = syncState,
+                        pendingSyncCount = pendingSyncCount,
+                        isCompactWidth = isCompactWidth,
+                        onSyncPillClick = onSyncPillClick
+                    )
+                }
+            }
+
+            // Quote from Floor Plan Photo quick action button
+            item {
+                Button(
+                    onClick = onOpenFloorPlan,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(itemHorizontalPadding)
+                        .heightIn(min = 52.dp)
+                        .testTag("home_floor_plan_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CameraAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Quote from Floor Plan",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
 
             // Search Bar
@@ -157,11 +207,14 @@ fun QuotationsListScreen(
                     onValueChange = onSearchChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(itemHorizontalPadding)
                         .testTag("quotes_search_input"),
                     placeholder = {
                         Text(
                             text = "Search customer or Q-number…",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
@@ -195,17 +248,23 @@ fun QuotationsListScreen(
                 )
             }
 
-            // Status Filter Chips
+            // Status Filter Chips (edge-to-edge horizontal scroll so last chip is never cut off)
             item {
                 LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp)
+                    contentPadding = PaddingValues(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        top = 2.dp,
+                        bottom = 2.dp
+                    )
                 ) {
                     item {
                         FilterChip(
                             selected = selectedStatus == null,
                             onClick = { onStatusFilterChange(null) },
-                            label = { Text("All ($totalCountInDb)") },
+                            label = { Text("All ($totalCountInDb)", maxLines = 1) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("filter_status_all"),
@@ -221,7 +280,7 @@ fun QuotationsListScreen(
                             onClick = {
                                 onStatusFilterChange(if (selectedStatus == status) null else status)
                             },
-                            label = { Text(status.label) },
+                            label = { Text(status.label, maxLines = 1) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("filter_status_${status.name.lowercase()}"),
@@ -238,45 +297,94 @@ fun QuotationsListScreen(
             if (quotations.isEmpty()) {
                 item {
                     AnimatedVisibility(visible = true, enter = fadeIn(), exit = fadeOut()) {
-                        EmptyQuotesCard(
-                            isFiltered = totalCountInDb > 0,
-                            onClearFilters = {
-                                onSearchChange("")
-                                onStatusFilterChange(null)
-                            },
-                            onCreateFirst = onNewQuotation
-                        )
+                        Box(modifier = itemHorizontalPadding) {
+                            EmptyQuotesCard(
+                                isFiltered = totalCountInDb > 0,
+                                isCompact = isCompact,
+                                onClearFilters = {
+                                    onSearchChange("")
+                                    onStatusFilterChange(null)
+                                },
+                                onCreateFirst = onNewQuotation
+                            )
+                        }
+                    }
+                }
+            } else if (useTwoColumns) {
+                items(quotations.chunked(2), key = { row -> row.joinToString("_") { it.quotation.id.toString() } }) { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(itemHorizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { qwi ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                QuotationListCard(
+                                    item = qwi,
+                                    onOpenPreview = { onOpenPreview(qwi.quotation.id) },
+                                    onEdit = { onEditQuotation(qwi.quotation.id) },
+                                    onDuplicate = { onDuplicateQuotation(qwi) },
+                                    onSharePdfWhatsApp = {
+                                        scope.launch {
+                                            try {
+                                                val pdf = QuotationDocumentGenerator.generatePdfToCache(context, qwi, settings)
+                                                val msg = ShareHelper.shareFile(
+                                                    context = context,
+                                                    file = pdf,
+                                                    mimeType = "application/pdf",
+                                                    quotation = qwi,
+                                                    preferWhatsApp = true,
+                                                    businessName = settings.businessName
+                                                )
+                                                onMessage(msg)
+                                                onAfterShare()
+                                            } catch (_: Exception) {
+                                                onMessage("Could not generate PDF")
+                                            }
+                                        }
+                                    },
+                                    onRequestDelete = { pendingDelete = qwi },
+                                    onUpdateStatus = { status -> onUpdateStatus(qwi.quotation.id, status) }
+                                )
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             } else {
                 items(quotations, key = { it.quotation.id }) { qwi ->
-                    QuotationListCard(
-                        item = qwi,
-                        onOpenPreview = { onOpenPreview(qwi.quotation.id) },
-                        onEdit = { onEditQuotation(qwi.quotation.id) },
-                        onDuplicate = { onDuplicateQuotation(qwi) },
-                        onSharePdfWhatsApp = {
-                            scope.launch {
-                                try {
-                                    val pdf = QuotationDocumentGenerator.generatePdfToCache(context, qwi, settings)
-                                    val msg = ShareHelper.shareFile(
-                                        context = context,
-                                        file = pdf,
-                                        mimeType = "application/pdf",
-                                        quotation = qwi,
-                                        preferWhatsApp = true,
-                                        businessName = settings.businessName
-                                    )
-                                    onMessage(msg)
-                                    onAfterShare()
-                                } catch (_: Exception) {
-                                    onMessage("Could not generate PDF")
+                    Box(modifier = itemHorizontalPadding) {
+                        QuotationListCard(
+                            item = qwi,
+                            onOpenPreview = { onOpenPreview(qwi.quotation.id) },
+                            onEdit = { onEditQuotation(qwi.quotation.id) },
+                            onDuplicate = { onDuplicateQuotation(qwi) },
+                            onSharePdfWhatsApp = {
+                                scope.launch {
+                                    try {
+                                        val pdf = QuotationDocumentGenerator.generatePdfToCache(context, qwi, settings)
+                                        val msg = ShareHelper.shareFile(
+                                            context = context,
+                                            file = pdf,
+                                            mimeType = "application/pdf",
+                                            quotation = qwi,
+                                            preferWhatsApp = true,
+                                            businessName = settings.businessName
+                                        )
+                                        onMessage(msg)
+                                        onAfterShare()
+                                    } catch (_: Exception) {
+                                        onMessage("Could not generate PDF")
+                                    }
                                 }
-                            }
-                        },
-                        onRequestDelete = { pendingDelete = qwi },
-                        onUpdateStatus = { status -> onUpdateStatus(qwi.quotation.id, status) }
-                    )
+                            },
+                            onRequestDelete = { pendingDelete = qwi },
+                            onUpdateStatus = { status -> onUpdateStatus(qwi.quotation.id, status) }
+                        )
+                    }
                 }
             }
 
@@ -284,7 +392,8 @@ fun QuotationsListScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .then(itemHorizontalPadding)
+                        .padding(top = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     MadeWithWoodPackerFooter()
@@ -306,6 +415,7 @@ fun QuotationsListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DashboardHeaderCard(
     settings: BusinessSettingsEntity,
@@ -314,11 +424,16 @@ private fun DashboardHeaderCard(
     isGuestMode: Boolean,
     syncState: SyncState,
     pendingSyncCount: Int,
+    isCompactWidth: Boolean,
     onSyncPillClick: () -> Unit
 ) {
     val gradient = Brush.linearGradient(
         colors = listOf(SlateTimberDeep, SlateTimber)
     )
+    val cardPadding = if (isCompactWidth) 14.dp else 18.dp
+    val logoSize = if (isCompactWidth) 40.dp else 46.dp
+    val acceptedStyle = if (isCompactWidth) MonoAmountMedium else MonoAmountLarge
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -329,25 +444,31 @@ private fun DashboardHeaderCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(gradient)
-                .padding(18.dp)
+                .padding(cardPadding)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (isCompactWidth) 10.dp else 14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     BusinessLogoThumbnail(
                         logoPath = settings.logoPath,
                         businessName = settings.businessName,
-                        size = 46.dp
+                        size = logoSize
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = settings.businessName.ifBlank { "My Business" },
-                            style = MaterialTheme.typography.titleLarge,
+                            style = if (isCompactWidth) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            fontWeight = FontWeight.Bold,
                             color = Color.White,
-                            maxLines = 1,
+                            maxLines = 2,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -356,8 +477,9 @@ private fun DashboardHeaderCard(
                                 if (settings.address.isNotBlank()) add(settings.address)
                             }.joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.72f),
-                            maxLines = 1,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 2,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -371,6 +493,7 @@ private fun DashboardHeaderCard(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFFDE68A),
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -393,46 +516,47 @@ private fun DashboardHeaderCard(
                         .background(Color.White.copy(alpha = 0.12f))
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1.2f)) {
+                    Column {
                         Text(
                             text = "ACCEPTED VALUE",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.65f)
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = Formatters.money(summary.acceptedUsd),
-                            style = MonoAmountLarge,
+                            style = acceptedStyle,
                             color = Color(0xFF86EFAC),
-                            maxLines = 1,
+                            softWrap = true,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.End
-                    ) {
+                    Column {
                         Text(
                             text = "TOTAL QUOTED",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.65f)
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = Formatters.money(summary.totalQuotedUsd),
                             style = MonoAmountMedium,
                             color = Color.White,
-                            maxLines = 1,
+                            softWrap = true,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${summary.draftOrSentCount} open • ${summary.totalCount} total",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.62f)
+                            color = Color.White.copy(alpha = 0.68f),
+                            softWrap = true
                         )
                     }
                 }
@@ -441,6 +565,7 @@ private fun DashboardHeaderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuotationListCard(
     item: QuotationWithItems,
@@ -470,9 +595,11 @@ private fun QuotationListCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     QuoteNumberBadge(quoteNumber = q.quoteNumber)
                     StatusPickerPill(
@@ -549,7 +676,8 @@ private fun QuotationListCard(
                         text = q.customerName.ifBlank { "Walk-in Customer" },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -620,6 +748,7 @@ private fun QuotationListCard(
 @Composable
 private fun EmptyQuotesCard(
     isFiltered: Boolean,
+    isCompact: Boolean,
     onClearFilters: () -> Unit,
     onCreateFirst: () -> Unit
 ) {
@@ -632,7 +761,7 @@ private fun EmptyQuotesCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 4.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -640,9 +769,12 @@ private fun EmptyQuotesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(
+                    horizontal = if (isCompact) 16.dp else 24.dp,
+                    vertical = if (isCompact) 18.dp else 24.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 12.dp)
         ) {
             if (!isFiltered) {
                 AsyncImage(
@@ -652,23 +784,31 @@ private fun EmptyQuotesCard(
                     error = previewPainter,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .fillMaxWidth(0.76f)
-                        .aspectRatio(4f / 3f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .widthIn(max = if (isCompact) 148.dp else 216.dp)
+                        .fillMaxWidth(if (isCompact) 0.52f else 0.68f)
+                        .aspectRatio(if (isCompact) 16f / 10f else 4f / 3f)
+                        .clip(RoundedCornerShape(14.dp))
                 )
             } else {
                 Icon(
                     imageVector = Icons.Outlined.ReceiptLong,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(if (isCompact) 40.dp else 48.dp)
                 )
             }
             Text(
                 text = if (isFiltered) "No matching quotations" else "Ready for your first quote",
-                style = MaterialTheme.typography.titleLarge,
+                style = if (isCompact) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                softWrap = true,
+                modifier = Modifier.fillMaxWidth()
             )
             Text(
                 text = if (isFiltered) {
@@ -678,25 +818,27 @@ private fun EmptyQuotesCard(
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                softWrap = true,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             if (isFiltered) {
                 Button(
                     onClick = onClearFilters,
                     modifier = Modifier
-                        .heightIn(min = 50.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("empty_clear_filters_button"),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Clear filters")
+                    Text("Clear filters", textAlign = TextAlign.Center)
                 }
             } else {
                 Button(
                     onClick = onCreateFirst,
                     modifier = Modifier
-                        .fillMaxWidth(0.85f)
-                        .heightIn(min = 54.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
                         .testTag("empty_new_quote_button"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -706,7 +848,11 @@ private fun EmptyQuotesCard(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Create First Quotation", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "Create First Quotation",
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

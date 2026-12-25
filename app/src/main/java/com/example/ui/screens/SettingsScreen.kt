@@ -7,7 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LocationOn
@@ -41,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -60,13 +66,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.auth.AccountAuthProvider
 import com.example.data.BusinessSettingsEntity
 import com.example.data.SyncState
 import com.example.ui.components.BusinessLogoThumbnail
+import com.example.ui.components.DeleteAccountDialog
+import com.example.ui.components.LabeledFormSection
 import com.example.ui.components.MadeWithWoodPackerFooter
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SyncStatusPill
+import com.example.ui.components.adaptiveHorizontalPadding
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: BusinessSettingsEntity,
@@ -89,8 +100,21 @@ fun SettingsScreen(
     ) -> Unit,
     onPickLogo: (Uri) -> Unit,
     onRemoveLogo: () -> Unit,
+    isPremium: Boolean = false,
+    premiumPrice: String = "$5.00",
+    onBuyRemoveAds: () -> Unit = {},
+    onRestorePurchases: () -> Unit = {},
+    authProvider: AccountAuthProvider = AccountAuthProvider.GUEST,
+    accountPhone: String = "",
+    isDeletingAccount: Boolean = false,
+    deleteOtpSent: Boolean = false,
+    deleteErrorMessage: String? = null,
+    onSendDeleteOtp: () -> Unit = {},
+    onConfirmDeleteAccount: (password: String, otpCode: String) -> Unit = { _, _ -> },
+    onClearDeleteState: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var businessName by remember { mutableStateOf(settings.businessName) }
     var ownerName by remember { mutableStateOf(settings.ownerName) }
     var phone by remember { mutableStateOf(settings.phone) }
@@ -126,15 +150,25 @@ fun SettingsScreen(
         }
     }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val horizontalPadding = adaptiveHorizontalPadding(maxWidth)
+        val isNarrow = maxWidth < 380.dp
+
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+                .fillMaxWidth()
+                .widthIn(max = 900.dp),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 16.dp,
+                bottom = 112.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
@@ -192,15 +226,16 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("settings_sync_pill")
                         )
 
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             if (isGuestMode) {
                                 Button(
                                     onClick = onUpgradeGuestSignIn,
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .then(if (isNarrow) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                         .heightIn(min = 48.dp)
                                         .testTag("settings_guest_sign_in_button"),
                                     shape = RoundedCornerShape(12.dp)
@@ -211,14 +246,14 @@ fun SettingsScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Sign in & Sync")
+                                    Text("Sign in & Sync", maxLines = 1)
                                 }
                             } else {
                                 OutlinedButton(
                                     onClick = onSyncNow,
                                     enabled = isOnline && syncState !is SyncState.Syncing,
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .then(if (isNarrow) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                         .heightIn(min = 48.dp)
                                         .testTag("settings_sync_now_button"),
                                     shape = RoundedCornerShape(12.dp)
@@ -229,13 +264,14 @@ fun SettingsScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Sync Now")
+                                    Text("Sync Now", maxLines = 1)
                                 }
                             }
 
                             OutlinedButton(
                                 onClick = onSignOut,
                                 modifier = Modifier
+                                    .then(if (isNarrow) Modifier.fillMaxWidth() else Modifier)
                                     .heightIn(min = 48.dp)
                                     .testTag("settings_sign_out_button"),
                                 shape = RoundedCornerShape(12.dp),
@@ -250,9 +286,36 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (isGuestMode) "Exit Guest" else "Sign Out",
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 1
                                 )
                             }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        TextButton(
+                            onClick = {
+                                onClearDeleteState()
+                                showDeleteAccountDialog = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_delete_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteForever,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Delete Account",
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -265,20 +328,20 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         BusinessLogoThumbnail(
                             logoPath = settings.logoPath,
                             businessName = businessName,
-                            size = 72.dp
+                            size = if (isNarrow) 56.dp else 72.dp
                         )
                         Column(
-                            modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
@@ -290,9 +353,10 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedButton(
                                     onClick = {
@@ -311,7 +375,7 @@ fun SettingsScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Upload Logo")
+                                    Text("Upload Logo", maxLines = 1)
                                 }
                                 if (!settings.logoPath.isNullOrBlank()) {
                                     TextButton(
@@ -347,67 +411,77 @@ fun SettingsScreen(
                             title = "Business Profile",
                             subtitle = "Always printed on your quotations instead of Wood Packer"
                         )
-                        OutlinedTextField(
-                            value = businessName,
-                            onValueChange = { businessName = it },
-                            label = { Text("Business name *") },
-                            leadingIcon = { Icon(Icons.Outlined.Business, contentDescription = null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_business_name_input")
-                        )
-                        OutlinedTextField(
-                            value = ownerName,
-                            onValueChange = { ownerName = it },
-                            label = { Text("Owner name") },
-                            leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_owner_name_input")
-                        )
-                        OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it },
-                            label = { Text("Phone / WhatsApp number") },
-                            placeholder = { Text("e.g. +263 77 123 4567") },
-                            leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_phone_input")
-                        )
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("Business email") },
-                            placeholder = { Text("e.g. sales@yourbusiness.co.zw") },
-                            leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_email_input")
-                        )
-                        OutlinedTextField(
-                            value = address,
-                            onValueChange = { address = it },
-                            label = { Text("Address / town") },
-                            placeholder = { Text("e.g. Harare, Zimbabwe") },
-                            leadingIcon = { Icon(Icons.Outlined.LocationOn, contentDescription = null) },
-                            singleLine = false,
-                            maxLines = 2,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_address_input")
-                        )
+                        LabeledFormSection(label = "Business name", required = true) {
+                            OutlinedTextField(
+                                value = businessName,
+                                onValueChange = { businessName = it },
+                                leadingIcon = { Icon(Icons.Outlined.Business, contentDescription = null) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("settings_business_name_input")
+                            )
+                        }
+                        LabeledFormSection(label = "Owner name") {
+                            OutlinedTextField(
+                                value = ownerName,
+                                onValueChange = { ownerName = it },
+                                leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("settings_owner_name_input")
+                            )
+                        }
+                        LabeledFormSection(label = "Phone / WhatsApp number") {
+                            OutlinedTextField(
+                                value = phone,
+                                onValueChange = { phone = it },
+                                placeholder = { Text("e.g. +263 77 123 4567") },
+                                leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("settings_phone_input")
+                            )
+                        }
+                        LabeledFormSection(label = "Business email") {
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it },
+                                placeholder = { Text("e.g. sales@yourbusiness.co.zw") },
+                                leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("settings_email_input")
+                            )
+                        }
+                        LabeledFormSection(label = "Address / town") {
+                            OutlinedTextField(
+                                value = address,
+                                onValueChange = { address = it },
+                                placeholder = { Text("e.g. Harare, Zimbabwe") },
+                                leadingIcon = { Icon(Icons.Outlined.LocationOn, contentDescription = null) },
+                                singleLine = false,
+                                maxLines = 3,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("settings_address_input")
+                            )
+                        }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -447,29 +521,32 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         SectionHeader(title = "Quotation Defaults")
-                        OutlinedTextField(
-                            value = validityDaysText,
-                            onValueChange = { raw -> validityDaysText = raw.filter { it.isDigit() }.take(3) },
-                            label = { Text("Default validity (days)") },
-                            leadingIcon = { Icon(Icons.Outlined.CalendarToday, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_validity_input")
-                        )
-                        OutlinedTextField(
-                            value = defaultTerms,
-                            onValueChange = { defaultTerms = it },
-                            label = { Text("Default terms & conditions") },
-                            minLines = 4,
-                            maxLines = 8,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_terms_input")
-                        )
+                        LabeledFormSection(label = "Default validity (days)") {
+                            OutlinedTextField(
+                                value = validityDaysText,
+                                onValueChange = { raw -> validityDaysText = raw.filter { it.isDigit() }.take(3) },
+                                leadingIcon = { Icon(Icons.Outlined.CalendarToday, contentDescription = null) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("settings_validity_input")
+                            )
+                        }
+                        LabeledFormSection(label = "Default terms & conditions") {
+                            OutlinedTextField(
+                                value = defaultTerms,
+                                onValueChange = { defaultTerms = it },
+                                minLines = 4,
+                                maxLines = 8,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_terms_input")
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(4.dp))
 
@@ -504,69 +581,109 @@ fun SettingsScreen(
                 }
             }
 
-            // Remove Ads / Premium Placeholder Card
+            // Remove Ads - $5 Lifetime (Google Play Store ONLY, one-time INAPP)
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isPremium) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                        }
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isPremium) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        }
+                    ),
                     modifier = Modifier.testTag("settings_premium_card")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WorkspacePremium,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Icon(
+                                imageVector = if (isPremium) Icons.Outlined.CheckCircle else Icons.Outlined.WorkspacePremium,
+                                contentDescription = null,
+                                tint = if (isPremium) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Remove Ads / Premium",
+                                    text = if (isPremium) {
+                                        "Premium - Ads Removed (Lifetime)"
+                                    } else {
+                                        "Remove Ads - $premiumPrice Lifetime"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    color = if (isPremium) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    }
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.secondary
-                                ) {
-                                    Text(
-                                        text = "COMING SOON",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
+                                Text(
+                                    text = if (isPremium) {
+                                        "Thank you for supporting Wood Packer Build Quote! All banner and popup ads are permanently removed, even offline."
+                                    } else {
+                                        "One-time Google Play Store purchase (no subscription). All quotation features stay free for everyone."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isPremium) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                    }
+                                )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        }
+
+                        if (!isPremium) {
+                            Button(
+                                onClick = onBuyRemoveAds,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
+                                    .testTag("settings_remove_ads_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                )
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Block,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = "Ad-free quoting experience and extra PDF themes will be available in an upcoming release.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Remove Ads - $premiumPrice Lifetime")
                             }
+                        }
+
+                        OutlinedButton(
+                            onClick = onRestorePurchases,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_restore_purchase_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Restore Purchase")
                         }
                     }
                 }
@@ -583,5 +700,23 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteAccountDialog) {
+        DeleteAccountDialog(
+            authProvider = authProvider,
+            isOnline = isOnline,
+            accountEmail = accountEmail,
+            accountPhone = accountPhone,
+            isBusy = isDeletingAccount,
+            otpSent = deleteOtpSent,
+            errorMessage = deleteErrorMessage,
+            onSendPhoneOtp = onSendDeleteOtp,
+            onConfirmDelete = onConfirmDeleteAccount,
+            onDismiss = {
+                showDeleteAccountDialog = false
+                onClearDeleteState()
+            }
+        )
     }
 }
