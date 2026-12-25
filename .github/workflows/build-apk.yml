@@ -14,6 +14,15 @@ jobs:
           java-version: '17'
       - name: Create debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Add missing google client id
+        run: |
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/google_auth.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id">placeholder.apps.googleusercontent.com</string>
+          </resources>
+          EOF
       - name: Build debug APK
         run: |
           chmod +x gradlew
