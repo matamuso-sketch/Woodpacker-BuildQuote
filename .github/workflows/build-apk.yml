@@ -14,8 +14,25 @@ jobs:
           java-version: '17'
       - name: Create debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - name: Add missing google client id
+      - name: Add placeholder Firebase config
         run: |
+          python3 - <<'PY'
+          import re, json
+          text=open('app/build.gradle.kts').read()
+          pkg=re.search(r'applicationId\s*=\s*"([^"]+)"', text).group(1)
+          print('Package:', pkg)
+          data={
+            "project_info":{"project_number":"123456789012","project_id":"woodpacker-placeholder","storage_bucket":"woodpacker-placeholder.appspot.com"},
+            "client":[{
+              "client_info":{"mobilesdk_app_id":"1:123456789012:android:0123456789abcdef0123456789abcdef","android_client_info":{"package_name":pkg}},
+              "oauth_client":[],
+              "api_key":[{"current_key":"AIzaSyPlaceholderPlaceholderPlaceholder12"}],
+              "services":{"appinvite_service":{"other_platform_oauth_client":[]}}
+            }],
+            "configuration_version":"1"
+          }
+          open('app/google-services.json','w').write(json.dumps(data,indent=2))
+          PY
           mkdir -p app/src/main/res/values
           cat > app/src/main/res/values/google_auth.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
